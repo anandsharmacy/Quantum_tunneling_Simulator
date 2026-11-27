@@ -198,7 +198,7 @@ The incoming packet moves right, so it never counts towards R. At low energy a G
 - **Single packet:** T and R grow from 0 to their final values as the packet scatters.
 - **Packet train:** the steady split T/(T+R).
 
-Full details are in [`SIMULATION_LOGIC.md`](SIMULATION_LOGIC.md).
+Full details are in [`docs/SIMULATION_LOGIC.md`](docs/SIMULATION_LOGIC.md).
 
 </details>
 
@@ -261,9 +261,7 @@ The tests drive the real engine headlessly, with no browser and no mocks; see [`
 │   ├── theme-toggle.js        # Light / dark theme (persisted)
 │   └── utils/*.test.js        # Vitest suites
 ├── api/explain.js             # Vercel serverless function → Google Gemini
-├── docs/                      # Screenshots and implementation plans
-├── SIMULATION_LOGIC.md        # Detailed engine documentation
-└── quantum_tunneling-2.html   # Legacy entry, redirects to index.html
+└── docs/                      # Engine docs, design reference, screenshots, plans
 ```
 
 </details>
@@ -332,6 +330,6 @@ The explanation comes from a serverless function (`/api/explain`), which a plain
 
 ## 👤 Credits
 
-Developed by **Anand Sharma** for **NMIMS University**, School of Technology Management & Engineering, Hyderabad Campus, under the supervision of **Prof. Soumyajit Seth**.
+Developed by **Anand Sharma** for **NMIMS University**, School of Technology Management & Engineering, Hyderabad Campus, under the supervision of **Dr. Soumyajit Seth**.
 
 📧 anandsharmacy@gmail.com · 📄 [MIT License](LICENSE)

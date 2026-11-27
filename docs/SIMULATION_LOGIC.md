@@ -4,7 +4,7 @@ This document explains the **runtime logic** behind the simulator as implemented
 
 - `js/utils/simulation.js` (physics + rendering)
 - `js/utils/ui.js` (UI wiring and user controls)
-- `quantum_tunneling-2.html` / `index.html` (layout + canvas + controls)
+- `index.html` (layout + canvas + controls)
 
 It is written to match the current code behavior (not a “textbook idealization”).
 
