@@ -26,7 +26,7 @@ import {
   setRunning,
   ENERGY_MIN_EV as ENERGY_MIN,
   ENERGY_MAX_EV as ENERGY_MAX,
-} from "./simulation.js?v=20261128";
+} from "./simulation.js?v=20261128-ui2";
 
 // Helper to display the height change toast (moved from original main.js)
 function showHeightToast(delta) {
@@ -83,15 +83,10 @@ function showHeightToast(delta) {
 function updateQuickParameterDisplays() {
   const width = getBarrierWidthNm();
   const energy = getParticleEnergyEv();
-  const widthValue = document.getElementById("bw-live");
-  const energyValue = document.getElementById("pe-live");
-  const potentialValue = document.getElementById("v0-live");
-  if (widthValue) widthValue.textContent = width.toFixed(2);
-  if (energyValue) energyValue.textContent = energy.toFixed(4);
-  if (potentialValue)
-    potentialValue.textContent = getBarrierPotential().toFixed(2);
+  const potentialInput = document.getElementById("i-v0");
+  if (potentialInput) potentialInput.value = getBarrierPotential().toFixed(2);
 
-  const widthInput = document.getElementById("i-bw-main");
+  const widthInput = document.getElementById("i-Vw");
   if (widthInput) widthInput.value = width.toFixed(2);
   const widthRange = document.getElementById("r-bw-main");
   if (widthRange) {
@@ -104,7 +99,7 @@ function updateQuickParameterDisplays() {
     );
   }
 
-  const energyInput = document.getElementById("i-pe-main");
+  const energyInput = document.getElementById("i-Eev");
   if (energyInput) energyInput.value = energy.toFixed(4);
   const energyRange = document.getElementById("r-pe-main");
   if (energyRange) {
@@ -114,15 +109,9 @@ function updateQuickParameterDisplays() {
       (Number(energyRange.value) / Number(energyRange.max || 1000)) * 100,
     );
   }
-
-  const widthModal = document.getElementById("i-Vw");
-  if (widthModal) widthModal.value = width.toFixed(2);
-  const energyModal = document.getElementById("i-Eev");
-  if (energyModal) energyModal.value = energy.toFixed(4);
 }
 
 const ENERGY_SLIDER_MAX = 1000;
-const DRAWER_STORAGE_KEY = "qt-info-drawer-open";
 
 function clampValue(value, min, max, fallback) {
   if (!Number.isFinite(value)) return fallback;
@@ -172,17 +161,15 @@ function initSpeedSlider() {
 
   const renderControl = (control, currentSpeed) => {
     const range = control.querySelector('input[type="range"]');
-    const rangeWrap = control.querySelector(".speed-range");
     const labels = Array.from(
       control.querySelectorAll(".speed-range-labels li"),
     );
-    if (!range || !rangeWrap) return;
+    if (!range) return;
 
     const min = Number(range.min);
     const max = Number(range.max);
     range.value = String(currentSpeed);
-    const percent = ((currentSpeed - min) / (max - min)) * 100;
-    rangeWrap.style.background = `linear-gradient(to right, var(--blue) 0%, var(--blue) ${percent}%, #d3d9e2 ${percent}%, #d3d9e2 100%)`;
+    paintSliderTrack(range, ((currentSpeed - min) / (max - min)) * 100);
 
     labels.forEach((labelEl) => {
       const labelSpeed = Number(labelEl.dataset.speed);
@@ -222,9 +209,9 @@ function initSpeedSlider() {
 }
 
 function initQuickParameterControls() {
-  const widthInput = document.getElementById("i-bw-main");
+  const widthInput = document.getElementById("i-Vw");
   const widthRange = document.getElementById("r-bw-main");
-  const energyInput = document.getElementById("i-pe-main");
+  const energyInput = document.getElementById("i-Eev");
   const energyRange = document.getElementById("r-pe-main");
 
   const applyWidthValue = (value) => {
@@ -277,39 +264,6 @@ function initQuickParameterControls() {
   }
 }
 
-function setDrawerOpen(isOpen) {
-  const drawer = document.getElementById("info-drawer");
-  const toggle = document.getElementById("btn-drawer-toggle");
-  if (!drawer || !toggle) return;
-  drawer.classList.toggle("open", isOpen);
-  toggle.setAttribute("aria-expanded", String(isOpen));
-  toggle.querySelector(".drawer-toggle-icon").textContent = isOpen ? "‹" : "›";
-  try {
-    window.localStorage.setItem(DRAWER_STORAGE_KEY, isOpen ? "1" : "0");
-  } catch {
-    // Ignore storage failures; the drawer still works without persistence.
-  }
-}
-
-function initDrawerToggle() {
-  const drawer = document.getElementById("info-drawer");
-  const toggle = document.getElementById("btn-drawer-toggle");
-  if (!drawer || !toggle) return;
-
-  let isOpen = false;
-  try {
-    isOpen = window.localStorage.getItem(DRAWER_STORAGE_KEY) === "1";
-  } catch {
-    // Ignore storage failures and keep default closed state.
-  }
-
-  setDrawerOpen(isOpen);
-  toggle.addEventListener("click", () => {
-    const nextState = !drawer.classList.contains("open");
-    setDrawerOpen(nextState);
-  });
-}
-
 // Initialize UI immediately since script is loaded with defer
 (async function initUI() {
   // Load components first
@@ -327,7 +281,6 @@ function initDrawerToggle() {
   }
 
   // Initialise simulation core
-  initDrawerToggle();
   initSimulation();
   initSpeedSlider();
   initQuickParameterControls();
@@ -335,16 +288,10 @@ function initDrawerToggle() {
   syncModeModalFields();
   loop();
 
-  // Navigation buttons
-  document
-    .getElementById("btn-info")
-    .addEventListener("click", () => showPanel("info"));
-  document
-    .getElementById("btn-equation")
-    .addEventListener("click", () => showPanel("equation"));
-  document
-    .getElementById("btn-working")
-    .addEventListener("click", () => showPanel("working"));
+  // Left menu: each item names the panel it shows ("sim" hides them all)
+  document.querySelectorAll(".nav-item").forEach((item) => {
+    item.addEventListener("click", () => showPanel(item.dataset.panel));
+  });
 
   // Simulator control
   document.getElementById("btn-simulator").addEventListener("click", () => {
@@ -354,64 +301,61 @@ function initDrawerToggle() {
   document.getElementById("btn-stop").addEventListener("click", stopSim);
 
   // Height control (direct update)
-  document.getElementById("btn-open-height").addEventListener("click", () => {
+  const potentialInput = document.getElementById("i-v0");
+  potentialInput.addEventListener("change", () => {
     const currentPotential = getBarrierPotential();
-    const entry = window.prompt(
-      "Enter barrier potential V₀ in eV (0.10 to 10.00):",
-      currentPotential.toFixed(2),
+    const nextPotential = setBarrierPotential(
+      parseControlValue(potentialInput.value),
     );
-    if (entry === null) return;
-    const nextPotential = setBarrierPotential(entry);
     const delta = nextPotential - currentPotential;
     if (Math.abs(delta) > 1e-9) showHeightToast(delta);
     updateQuickParameterDisplays();
   });
 
   // Viewport controls
-  const btnZoomIn = document.getElementById("btn-zoom-in");
-  if (btnZoomIn) btnZoomIn.addEventListener("click", zoomIn);
-  const btnZoomOut = document.getElementById("btn-zoom-out");
-  if (btnZoomOut) btnZoomOut.addEventListener("click", zoomOut);
-  const btnZoomReset = document.getElementById("btn-zoom-reset");
-  if (btnZoomReset) btnZoomReset.addEventListener("click", recenter);
-
-  // Width modal
-  document
-    .getElementById("btn-open-width")
-    .addEventListener("click", () => openM("width"));
-  document
-    .getElementById("btn-close-width")
-    .addEventListener("click", () => closeM("width"));
-  document
-    .getElementById("btn-cancel-width")
-    .addEventListener("click", () => closeM("width"));
-  document.getElementById("btn-apply-width").addEventListener("click", () => {
-    applyWidth();
-    updateQuickParameterDisplays();
-    closeM("width");
+  document.getElementById("btn-zoom-in").addEventListener("click", zoomIn);
+  document.getElementById("btn-zoom-out").addEventListener("click", zoomOut);
+  document.getElementById("btn-zoom-reset").addEventListener("click", recenter);
+  document.getElementById("btn-fullscreen").addEventListener("click", () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.getElementById("sim-card").requestFullscreen?.();
   });
 
-  // Mode modal
-  document.getElementById("btn-open-mode").addEventListener("click", () => {
-    syncModeModalFields();
-    openM("mode");
-  });
-  document
-    .getElementById("btn-close-mode")
-    .addEventListener("click", () => closeM("mode"));
-  document
-    .getElementById("btn-cancel-mode")
-    .addEventListener("click", () => closeM("mode"));
-  document.getElementById("btn-apply-mode").addEventListener("click", () => {
-    applyMode();
-    closeM("mode");
+  // Barrier type and wavepacket spread rebuild the wave, as Apply did
+  ["i-pot", "i-sig"].forEach((id) => {
+    document.getElementById(id).addEventListener("change", () => {
+      applyWidth();
+      updateQuickParameterDisplays();
+    });
   });
 
-  // Reset button
-  document.getElementById("btn-reset").addEventListener("click", () => {
+  // Simulation mode and continuous source apply as soon as they change
+  ["i-mode", "i-continuous-source"].forEach((id) => {
+    document.getElementById(id).addEventListener("change", () => {
+      applyMode();
+      syncModeModalFields(); // unticks continuous source when Paused
+    });
+  });
+
+  // Panel Reset: restart the wavepacket with the current settings
+  document.getElementById("btn-reset-panel").addEventListener("click", () => {
     resetSim();
     updateQuickParameterDisplays();
     syncModeModalFields();
+  });
+
+  // Toolbar Reset: restore every control to its default, then restart
+  const controls = document.getElementById("controls");
+  controls.addEventListener("submit", (e) => e.preventDefault());
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    controls.reset(); // the HTML value/checked attributes are the defaults
+    setBarrierPotential(document.getElementById("i-v0").value);
+    applyWidth(); // barrier type, width, energy, spread, speed
+    applyMode(); // time-dependent, continuous source off
+    resetSim(); // full view, fresh packet
+    updateQuickParameterDisplays();
+    syncModeModalFields();
+    document.getElementById("i-spd").dispatchEvent(new window.Event("input")); // speed labels
   });
 
   // Toast close
@@ -428,28 +372,13 @@ function initDrawerToggle() {
 export function showPanel(id) {
   document
     .querySelectorAll(".panel")
-    .forEach((e) => e.classList.remove("active"));
+    .forEach((e) => e.classList.toggle("active", e.id === "panel-" + id));
   document
     .querySelectorAll(".nav-item")
-    .forEach((e) => e.classList.remove("active"));
-  document.getElementById("panel-" + id).classList.add("active");
-  const items = document.querySelectorAll(".nav-item");
-  const idx = { info: 0, equation: 1, working: 2 }[id];
-  if (items[idx]) items[idx].classList.add("active");
+    .forEach((e) => e.classList.toggle("active", e.dataset.panel === id));
 }
 export function showSim() {
-  document
-    .querySelectorAll(".panel")
-    .forEach((e) => e.classList.remove("active"));
-  document
-    .querySelectorAll(".nav-item")
-    .forEach((e) => e.classList.remove("active"));
-}
-export function openM(id) {
-  document.getElementById("m-" + id).classList.add("open");
-}
-export function closeM(id) {
-  document.getElementById("m-" + id).classList.remove("open");
+  showPanel("sim");
 }
 
 function sanitizeNumberInput(
@@ -472,14 +401,6 @@ function sanitizeNumberInput(
 
 document.addEventListener("DOMContentLoaded", () => {
   const numberConfig = [
-    { id: "i-Vw", min: 0.1, max: 20, fallback: 0.8, decimals: 2 },
-    {
-      id: "i-Eev",
-      min: ENERGY_MIN,
-      max: ENERGY_MAX,
-      fallback: 0.72,
-      decimals: 4,
-    },
     { id: "i-sig", min: 0.5, max: 3, fallback: 1.38, decimals: 2 },
   ];
 
