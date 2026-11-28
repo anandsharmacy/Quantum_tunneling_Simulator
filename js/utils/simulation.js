@@ -52,7 +52,7 @@ let emittedLeftShare = 0; // part of that already moving left (away from the bar
 let nextEmitStep = 0;
 
 const WAVE_COLORS = {
-  potential: '#7c9ec5',
+  potential: '#9f6b86',
   incident: '#d62728',
   reflected: '#1a3fbf',
   transmitted: '#16a085',
@@ -564,9 +564,9 @@ export function draw() {
   ctx.clearRect(0, 0, W, H);
   const PW = W - 58 - 20,
     PH = H - 18 - 38;
-  ctx.fillStyle = '#f0f4f8';
+  ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#e8eef5';
+  ctx.fillStyle = '#fbf1f0';
   ctx.fillRect(58, 18, PW, PH);
 
   // y-axis scale comes from the waves only; V(x) gets its own scale below.
@@ -618,7 +618,7 @@ export function draw() {
     ctx.lineTo(58 + PW, py);
     ctx.stroke();
   }
-  ctx.strokeStyle = 'rgba(100,120,150,0.4)';
+  ctx.strokeStyle = 'rgba(177,69,51,0.22)';
   ctx.lineWidth = 1;
   ctx.strokeRect(58, 18, PW, PH);
 
@@ -644,7 +644,7 @@ export function draw() {
   // Potential V(x) overlay (filled + outline) on its own scale.
   if (maxV > 0) {
     ctx.save();
-    ctx.fillStyle = 'rgba(124,158,197,0.18)';
+    ctx.fillStyle = 'rgba(220,120,120,0.19)';
     ctx.beginPath();
     const y0 = toY(0);
     for (let i = 0; i < Nx; i++) {
@@ -703,7 +703,7 @@ export function draw() {
 
   // Zero line
   ctx.save();
-  ctx.strokeStyle = 'rgba(60,80,110,0.35)';
+  ctx.strokeStyle = 'rgba(81,26,21,0.3)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(58, toY(0));
@@ -737,7 +737,7 @@ export function draw() {
     by = 18 + 8;
   ctx.save();
   ctx.fillStyle = 'rgba(255,255,255,0.82)';
-  ctx.strokeStyle = 'rgba(160,180,210,0.5)';
+  ctx.strokeStyle = 'rgba(177,69,51,0.2)';
   ctx.lineWidth = 1;
   if (typeof ctx.roundRect === 'function') {
     ctx.beginPath();
@@ -1062,10 +1062,9 @@ export function applyWidth() {
 export function applyMode() {
   // "Paused" mode (internal id: ti) freezes stepping; draw still runs for inspection.
   timeDependent = document.getElementById('i-mode').value === 'td';
-  document.getElementById('modeBadge').textContent = timeDependent
-    ? 'T-DEPENDENT'
-    : 'PAUSED';
-  
+  const modeBadge = document.getElementById('modeBadge');
+  if (modeBadge) modeBadge.textContent = timeDependent ? 'T-DEPENDENT' : 'PAUSED';
+
   // Read continuous source toggle
   const continuousSourceCheckbox = document.getElementById('i-continuous-source');
   if (continuousSourceCheckbox) {
