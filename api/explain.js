@@ -45,18 +45,17 @@ function validatePayload(payload) {
     if (!sanitizeText(payload[key])) return `Missing or invalid field: ${key}.`;
   }
 
-  const requiredNumbers = [
-    "T",
-    "R",
-    "ratio",
-    "gamma",
-    "delta",
-    "lambda",
-    "betaL",
-  ];
+  const requiredNumbers = ["T", "R", "ratio", "lambda"];
   for (const key of requiredNumbers) {
     if (!isFiniteNumber(payload[key]))
       return `Missing or invalid numeric field: ${key}.`;
+  }
+
+  // Null over the barrier (E ≥ U₀), where there is no decay constant.
+  const optionalNumbers = ["gamma", "delta", "betaL", "log10T"];
+  for (const key of optionalNumbers) {
+    if (payload[key] != null && !isFiniteNumber(payload[key]))
+      return `Invalid numeric field: ${key}.`;
   }
 
   if (payload.messages && !Array.isArray(payload.messages)) {
@@ -85,13 +84,13 @@ function buildPrompt(payload) {
     `Energy: ${payload.energyLabel}`,
     `Barrier height: ${payload.barrierHeightLabel}`,
     `Barrier width: ${payload.barrierWidthLabel}`,
-    `Transmission coefficient T: ${payload.T}`,
+    `Transmission coefficient T: ${payload.T}${isFiniteNumber(payload.log10T) ? ` (log10 T = ${payload.log10T})` : ""}`,
     `Reflection coefficient R: ${payload.R}`,
     `Energy ratio E/U0: ${payload.ratio}`,
-    `Gamma: ${payload.gamma}`,
-    `Penetration depth delta (m): ${payload.delta}`,
+    `Gamma: ${payload.gamma ?? "n/a"}`,
+    `Penetration depth delta (m): ${payload.delta ?? "n/a"}`,
     `de Broglie wavelength lambda (m): ${payload.lambda}`,
-    `Barrier regime marker betaL: ${payload.betaL}`,
+    `Barrier regime marker betaL: ${payload.betaL ?? "n/a"}`,
     `Regime: ${payload.regime}`,
     messages
       ? `Deterministic calculator notes:\n${messages}`

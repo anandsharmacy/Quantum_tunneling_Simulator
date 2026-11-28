@@ -5,6 +5,7 @@ const CONSTANTS = {
   HBAR: 1.054571817e-34, // J·s
   H: 6.62607015e-34, // J·s
   QE: 1.602176634e-19, // C (eV → J)
+  C: 299792458, // m/s
   MASS: {
     electron: 9.1093837e-31,
     proton: 1.67262192369e-27,
@@ -17,7 +18,7 @@ const PRESETS = {
   "alpha-decay": {
     label: "Alpha decay (nuclear)",
     description:
-      "Alpha particle of 3.5 MeV tunneling through a nuclear barrier of 18 MeV and width 2.5 fm.",
+      "Toy model: a 3.5 MeV alpha particle and a rectangular 18 MeV, 2.5 fm barrier. Real alpha decay tunnels through a much thicker Coulomb barrier, so its T is far smaller (typically 10⁻¹⁵ to 10⁻⁴⁰).",
     particleType: "alpha",
     energy: 3.5,
     energyUnit: "MeV",
@@ -101,19 +102,67 @@ function lengthToMeters(value, unit) {
   }
 }
 
+const SUPERSCRIPT = {
+  "-": "⁻",
+  0: "⁰",
+  1: "¹",
+  2: "²",
+  3: "³",
+  4: "⁴",
+  5: "⁵",
+  6: "⁶",
+  7: "⁷",
+  8: "⁸",
+  9: "⁹",
+};
+const sup = (n) => String(n).replace(/./g, (ch) => SUPERSCRIPT[ch]);
+
 function formatSci(value, { precision = 3 } = {}) {
   if (!Number.isFinite(value)) return "–";
   if (value === 0) return "0";
-  const exp = Math.floor(Math.log10(Math.abs(value)));
-  const mant = value / Math.pow(10, exp);
-  const mantStr = mant.toFixed(precision).replace(/\.0+$/, "");
-  return `${mantStr} × 10^${exp}`;
+  // toExponential rounds before choosing the exponent, so 0.99999 → 1.000 × 10⁰, never 10 × 10⁻¹.
+  const [mant, exp] = value.toExponential(precision).split("e");
+  return `${mant} × 10${sup(Number(exp))}`;
 }
 
-function formatFixed(value, digits = 4) {
-  if (!Number.isFinite(value)) return "–";
-  return value.toFixed(digits).replace(/0+$/, "").replace(/\.$/, "");
+// T can fall below the smallest double for wide barriers; format it from log₁₀T instead of showing 0.
+function formatProbability(value, log10) {
+  if (value > 1e-300 || !Number.isFinite(log10)) return formatSci(value);
+  let exp = Math.floor(log10);
+  let mant = (10 ** (log10 - exp)).toFixed(3);
+  if (mant === "10.000") {
+    mant = "1.000";
+    exp += 1;
+  }
+  return `${mant} × 10${sup(exp)}`;
 }
+
+// Plain digits for everyday magnitudes, scientific notation otherwise.
+function formatNumber(value) {
+  const a = Math.abs(value);
+  return a >= 1e-3 && a < 1e4
+    ? String(Number(value.toPrecision(4)))
+    : formatSci(value);
+}
+
+// E/U₀ just below 1 would round to "1", which reads as E = U₀.
+function formatRatio(r) {
+  return r < 1 && r.toPrecision(4) === "1.000"
+    ? `1 − ${formatSci(1 - r)}`
+    : formatNumber(r);
+}
+
+const lengthLabel = (unit) => (unit === "Angstrom" ? "Å" : unit);
+
+const RESULT_IDS = [
+  "result-T",
+  "result-R",
+  "result-EU0",
+  "result-beta",
+  "result-gamma",
+  "result-delta",
+  "result-lambda",
+];
 
 function getFormSnapshot() {
   return {
@@ -199,16 +248,17 @@ function buildExplainPayload(snapshot, result) {
     energyLabel,
     barrierHeightLabel,
     barrierWidthLabel,
-    T: Number(formatFixed(result.T, 6)),
-    R: Number(formatFixed(result.R, 6)),
-    ratio: Number(formatFixed(result.ratio, 6)),
-    gamma: Number(formatFixed(result.gamma, 6)),
+    // Raw values: rounding to fixed decimals sent T = 0 for small transmissions.
+    // NaN (β, γ, δ over the barrier) serialises to null.
+    T: result.T,
+    log10T: result.log10T,
+    R: result.R,
+    ratio: result.ratio,
+    gamma: result.gamma,
     delta: result.delta,
     lambda: result.lambda,
     betaL: result.betaL,
-    regime: result.usedApprox
-      ? "Approximate high/wide barrier regime"
-      : "Exact finite-barrier regime",
+    regime: result.regime,
     messages: result.messages,
   };
 }
@@ -316,156 +366,146 @@ function computeResults({
     return { ok: false, messages };
   }
 
+  const { HBAR, H, C, QE } = CONSTANTS;
   const mass = CONSTANTS.MASS[particleType];
+  const mc2 = mass * C * C;
   const ratio = E_J / U0_J;
 
-  if (ratio <= 0) {
+  // Below this, 1/(4·E/U₀) overflows; only reachable through extreme inputs.
+  if (!(ratio >= 1e-300)) {
     messages.push(
-      "Energy must be less than barrier height for tunneling (E &lt; U₀).",
+      "E/U₀ is too small to compute in double precision. Use a larger E or a smaller U₀.",
     );
     return { ok: false, messages };
   }
 
-  if (ratio >= 1) {
+  // The model is non-relativistic Schrödinger; say so when that stops holding.
+  const restMeV = formatNumber(mc2 / (1e6 * QE));
+  const Emax = Math.max(E_J, U0_J);
+  if (U0_J > 2 * mc2) {
     messages.push(
-      "This calculator is configured for tunneling (E &lt; U₀). For E ≥ U₀, use over-barrier scattering formulas instead.",
+      `U₀ exceeds 2mc² = ${formatNumber((2 * mc2) / (1e6 * QE))} MeV (Klein-paradox regime): pair creation makes the Schrödinger result for T unphysical. Treat T as illustrative only.`,
     );
+  } else if (Emax > 0.01 * mc2) {
+    messages.push(
+      `Relativistic regime: ${Emax === E_J ? "E" : "U₀"} is ${formatNumber((100 * Emax) / mc2)}% of the rest energy mc² = ${restMeV} MeV. T comes from the non-relativistic Schrödinger equation and is only approximate here (λ is computed relativistically).`,
+    );
+  }
+
+  // de Broglie wavelength from the relativistic momentum, pc = √(E² + 2E·mc²).
+  const lambda = (H * C) / Math.sqrt(E_J * (E_J + 2 * mc2));
+
+  if (E_J >= U0_J) {
+    // Over the barrier: T = 1 / [1 + U₀² sin²(k₂L) / (4E(E − U₀))],
+    // with the E → U₀ limit T = 1 / (1 + mU₀L²/2ℏ²).
+    const k2L = (Math.sqrt(2 * mass * (E_J - U0_J)) / HBAR) * L_m;
+    const extra =
+      E_J === U0_J
+        ? (mass * U0_J * L_m * L_m) / (2 * HBAR * HBAR)
+        : (Math.sin(k2L) ** 2 * (U0_J / E_J) * (U0_J / (E_J - U0_J))) / 4;
+    messages.push(
+      E_J === U0_J
+        ? "E = U₀: no tunneling; T = 1 / (1 + mU₀L²/2ℏ²)."
+        : `E > U₀: over-barrier transmission, no tunneling (k₂L ≈ ${formatNumber(k2L)}). T oscillates with L and reaches 1 when k₂L = nπ.`,
+    );
+    const T = 1 / (1 + extra);
     return {
       ok: true,
       messages,
-      T: NaN,
-      R: NaN,
+      T,
+      R: extra / (1 + extra),
+      log10T: Math.log10(T),
       ratio,
       beta: NaN,
       betaL: NaN,
       gamma: NaN,
       delta: NaN,
-      lambda: NaN,
-      usedApprox: false,
+      lambda,
+      regime: "Over-barrier transmission (E ≥ U₀)",
     };
   }
 
-  // β
-  const betaSquared =
-    (2 * mass * (U0_J - E_J)) / (CONSTANTS.HBAR * CONSTANTS.HBAR);
-  const beta = Math.sqrt(Math.max(betaSquared, 0));
-
-  // γ from ratio E/U0
-  const r = ratio;
-  const denom1 = r;
-  const denom2 = 1 - r;
-  const gammaOver2Sq = 0.25 * ((1 - r) / denom1 + r / denom2 - 2);
-  const gamma = 2 * Math.sqrt(Math.max(gammaOver2Sq, 0));
-
+  const s = (U0_J - E_J) / U0_J; // 1 − E/U₀ without cancellation
+  const beta = Math.sqrt(2 * mass * (U0_J - E_J)) / HBAR;
   const betaL = beta * L_m;
-  let T_exact;
-  if (betaL === 0) {
-    T_exact = 1;
-  } else {
-    const c = Math.cosh(betaL);
-    const s = Math.sinh(betaL);
-    const gammaOver2 = gamma / 2;
-    const denom = c * c + gammaOver2 * gammaOver2 * s * s;
-    T_exact = denom === 0 ? 0 : 1 / denom;
-  }
+  // γ = κ/k − k/κ, the closed form of (γ/2)² = ¼[(1−r)/r + r/(1−r) − 2].
+  const gamma = Math.abs(s - ratio) / Math.sqrt(ratio * s);
 
-  let T = T_exact;
-  let usedApprox = false;
+  // Exact T = 1 / [cosh²βL + (γ/2)² sinh²βL] = 1 / [1 + sinh²βL / (4r(1−r))].
+  // With q = e^(−2βL), sinh²βL = (1 − q)²/4q, so nothing overflows for wide
+  // barriers; expm1 keeps 1 − q accurate for thin ones.
+  const q = Math.exp(-2 * betaL);
+  const a = (-Math.expm1(-2 * betaL)) ** 2 / (4 * ratio * s);
+  const T = (4 * q) / (4 * q + a);
+  const R = a / (4 * q + a);
+  const log10T = Math.log10(4 / (4 * q + a)) - (2 * betaL) / Math.LN10;
 
   if (betaL >= 3) {
-    const T_approx = 16 * r * (1 - r) * Math.exp(-2 * betaL);
-    T = T_approx;
-    usedApprox = true;
+    const log10Approx = Math.log10(16 * ratio * s) - (2 * betaL) / Math.LN10;
+    const diff = 100 * (10 ** (log10Approx - log10T) - 1);
     messages.push(
-      `High/wide barrier regime detected (βL ≈ ${betaL.toFixed(2)}). Using approximate transmission formula.`,
+      `High/wide barrier (βL ≈ ${formatNumber(betaL)}): exact T shown. The approximation 16(E/U₀)(1 − E/U₀)e^(−2βL) gives ${formatProbability(10 ** log10Approx, log10Approx)} (${diff >= 0 ? "+" : ""}${diff.toFixed(2)}% vs exact).`,
     );
   } else {
     messages.push(
-      `Exact transmission formula used (βL ≈ ${betaL.toFixed(2)}; approximation typically valid for βL ≳ 3).`,
+      `Thin barrier (βL ≈ ${formatNumber(betaL)} < 3): exact T shown; the high/wide-barrier approximation is not valid here.`,
     );
   }
-
-  const R = 1 - T;
-
-  // Penetration depth δ = 1/β
-  const delta = beta > 0 ? 1 / beta : NaN;
-
-  // de Broglie wavelength λ = h / sqrt(2mE)
-  const lambda = CONSTANTS.H / Math.sqrt(2 * mass * E_J);
 
   return {
     ok: true,
     messages,
     T,
     R,
+    log10T,
     ratio,
     beta,
     betaL,
     gamma,
-    delta,
+    delta: 1 / beta,
     lambda,
-    usedApprox,
+    regime:
+      betaL >= 3
+        ? "High/wide barrier tunneling (βL ≥ 3), exact formula"
+        : "Thin barrier tunneling (βL < 3), exact formula",
   };
 }
 
-function renderResults(result) {
+function renderResults(result, lengthUnit) {
   const msgEl = document.getElementById("message-area");
   const setText = (id, text) => {
     const el = document.getElementById(id);
     if (el) el.textContent = text;
   };
 
+  if (msgEl) {
+    msgEl.classList.toggle("error", !result.ok);
+    msgEl.classList.toggle("info", result.ok);
+    msgEl.innerHTML = result.messages
+      .map((m) => `<div>${escapeHtml(m)}</div>`)
+      .join("");
+  }
+
   if (!result.ok) {
-    if (msgEl) {
-      msgEl.classList.add("error");
-      msgEl.classList.remove("info");
-      msgEl.innerHTML = result.messages.map((m) => `<div>${m}</div>`).join("");
-    }
-    setText("result-T", "–");
-    setText("result-R", "–");
-    setText("result-EU0", "–");
-    setText("result-transmission-coefficient", "–");
-    setText("result-gamma", "–");
-    setText("result-delta", "–");
-    setText("result-lambda", "–");
+    RESULT_IDS.forEach((id) => setText(id, "–"));
     return;
   }
 
-  if (msgEl) {
-    msgEl.classList.remove("error");
-    msgEl.classList.add("info");
-    msgEl.innerHTML = result.messages.map((m) => `<div>${m}</div>`).join("");
-  }
+  // β, δ and λ are shown in the length unit chosen for L.
+  const unitM = lengthToMeters(1, lengthUnit);
+  const label = lengthLabel(lengthUnit);
+  const { T, R, log10T, ratio, beta, gamma, delta, lambda } = result;
 
-  const { T, R, ratio, gamma, delta, lambda } = result;
-
-  setText(
-    "result-T",
-    Number.isFinite(T) ? formatSci(T, { precision: 3 }) : "–",
-  );
-  setText(
-    "result-R",
-    Number.isFinite(R) ? formatSci(R, { precision: 3 }) : "–",
-  );
-  setText(
-    "result-EU0",
-    Number.isFinite(ratio)
-      ? ratio.toFixed(4).replace(/0+$/, "").replace(/\.$/, "")
-      : "–",
-  );
-  setText(
-    "result-transmission-coefficient",
-    Number.isFinite(T) ? formatSci(T, { precision: 3 }) : "–",
-  );
-  setText("result-gamma", Number.isFinite(gamma) ? gamma.toFixed(4) : "–");
-  setText(
-    "result-delta",
-    Number.isFinite(delta) ? formatSci(delta, { precision: 3 }) : "–",
-  );
-  setText(
-    "result-lambda",
-    Number.isFinite(lambda) ? formatSci(lambda, { precision: 3 }) : "–",
-  );
+  setText("result-T", formatProbability(T, log10T));
+  setText("result-R", formatSci(R));
+  setText("result-EU0", formatRatio(ratio));
+  setText("result-beta", formatNumber(beta * unitM));
+  setText("result-gamma", formatNumber(gamma));
+  setText("result-delta", formatNumber(delta / unitM));
+  setText("result-lambda", formatNumber(lambda / unitM));
+  setText("result-beta-unit", `units: ${label}⁻¹`);
+  setText("result-delta-unit", `units: ${label}`);
+  setText("result-lambda-unit", `units: ${label}`);
 }
 
 function applyPreset(key) {
@@ -516,15 +556,7 @@ function resetForm() {
     message: "Calculate first, then use Explain with AI.",
   });
 
-  [
-    "result-T",
-    "result-R",
-    "result-EU0",
-    "result-transmission-coefficient",
-    "result-gamma",
-    "result-delta",
-    "result-lambda",
-  ].forEach((id) => {
+  RESULT_IDS.forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.textContent = "–";
   });
@@ -551,9 +583,9 @@ function initEvents() {
       const snapshot = getFormSnapshot();
       const result = computeResults(snapshot);
 
-      renderResults(result);
+      renderResults(result, snapshot.barrierWidthUnit);
 
-      if (result.ok && Number.isFinite(result.T) && Number.isFinite(result.R)) {
+      if (result.ok && Number.isFinite(result.T)) {
         lastExplainPayload = buildExplainPayload(snapshot, result);
         setExplainButtonState({ disabled: false, loading: false });
         renderExplanationState({
@@ -566,8 +598,7 @@ function initEvents() {
         setExplainButtonState({ disabled: true, loading: false });
         renderExplanationState({
           type: "ready",
-          message:
-            "AI analysis is available only for valid tunneling results with E < U₀.",
+          message: "AI analysis is available after a valid calculation.",
         });
       }
     });
@@ -597,9 +628,20 @@ function initEvents() {
   });
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-  loadComponents();
-  resetForm();
-  initDefaults();
-  initEvents();
-});
+// Guarded so the module can be imported by tests in Node.
+if (typeof document !== "undefined") {
+  document.addEventListener("DOMContentLoaded", () => {
+    loadComponents();
+    resetForm();
+    initDefaults();
+    initEvents();
+  });
+}
+
+export {
+  buildExplainPayload,
+  computeResults,
+  formatProbability,
+  formatRatio,
+  formatSci,
+};

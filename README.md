@@ -31,7 +31,7 @@ A browser-based solver for the 1D time-dependent Schrödinger equation (Crank–
 | 📏 **Real electron units**   | Energies in **eV**, lengths in **nm**, time in **fs**. The simulator and Numerical Mode use the same physics, so their results can be compared directly.                                               |
 | 🎯 **Honest T / R readouts** | Transmission and reflection are measured relative to the barrier, so the incoming packet never counts as "reflected". With the defaults the result is within 1% of the exact quantum-mechanical value, and within 2.5% across the whole 0.05–10 eV range. |
 | 🔁 **Continuous source**     | Fires a steady train of identical wavepackets and reports T/R averaged over the packet train.                                                                                                                        |
-| 🧮 **Numerical Mode**        | Exact and approximate (high/wide barrier) transmission for electrons, protons, neutrons and alpha particles, with ready-made presets.                                                                  |
+| 🧮 **Numerical Mode**        | Exact transmission, below and above the barrier, for electrons, protons, neutrons and alpha particles, with the high/wide-barrier approximation for comparison and ready-made presets.                 |
 | 🤖 **Explain with AI**       | Optional Gemini-powered explanation of a Numerical Mode result. The numbers themselves are always computed in your browser.                                                                            |
 | 🌗 **Light / dark theme**    | Toggle in the header; your choice is remembered.                                                                                                                                                       |
 
@@ -111,12 +111,13 @@ Enable it under **Run / Pause → Enable continuous source → Apply**:
 
 Switch with the **Simulator / Numerical** toggle in the header. It computes, for a rectangular barrier:
 
-- **T and R**, plus E/U₀, the Γ parameter, penetration depth δ = 1/β and the de Broglie wavelength λ.
+- **T and R**, plus E/U₀, the decay constant β, the γ parameter, penetration depth δ = 1/β and the (relativistic) de Broglie wavelength λ. β, δ and λ are shown in the length unit you chose for L.
+- **Both regimes:** tunneling (E < U₀) and over-barrier transmission (E ≥ U₀).
 - **Particles:** electron, proton, neutron, alpha (He-4).
 - **Units:** eV, keV, MeV or J for energy; fm, pm, nm, Å or m for length.
-- **Formula choice:** the exact formula, or the high/wide-barrier approximation when βL ≥ 3 (the result panel says which one was used).
+- **Formula choice:** T is always the exact result. When βL ≥ 3 the result panel also shows the high/wide-barrier approximation and how far it is from the exact value. A warning appears when E or U₀ is a noticeable fraction of the particle's rest energy, where the non-relativistic model breaks down.
 
-**Presets:** _Alpha decay_ (3.5 MeV alpha through an 18 MeV, 2.5 fm nuclear barrier) and _STM-like tunneling_ (1 eV electron through a 4 eV, 0.8 nm gap).
+**Presets:** _Alpha decay_ (a toy model: 3.5 MeV alpha through an 18 MeV, 2.5 fm rectangular barrier) and _STM-like tunneling_ (1 eV electron through a 4 eV, 0.8 nm gap).
 
 <details>
 <summary><b>📐 Formulae used</b></summary>
@@ -125,7 +126,9 @@ $$\beta^2 = \frac{2m}{\hbar^2}(U_0 - E)$$
 
 $$T(L,E) = \frac{1}{\cosh^2(\beta L) + (\gamma/2)^2 \sinh^2(\beta L)} \qquad \text{(exact)}$$
 
-$$T(L,E) \approx 16\,\frac{E}{U_0}\left(1-\frac{E}{U_0}\right) e^{-2\beta L} \qquad (\beta L \ge 3)$$
+$$T(L,E) \approx 16\,\frac{E}{U_0}\left(1-\frac{E}{U_0}\right) e^{-2\beta L} \qquad (\beta L \ge 3,\ \text{shown for comparison})$$
+
+$$T = \frac{1}{1 + \dfrac{U_0^2 \sin^2(k_2 L)}{4E(E - U_0)}}, \quad k_2^2 = \frac{2m}{\hbar^2}(E - U_0) \qquad (E > U_0)$$
 
 </details>
 

@@ -22,7 +22,7 @@ An interactive, browser-based physics simulator that visualises quantum mechanic
 
 ### Main Objectives
 1. Provide a real-time, visually rich simulation of wavepacket evolution through a potential barrier.
-2. Offer exact and approximate analytic tunneling calculations for multiple particle types.
+2. Offer exact analytic transmission calculations (tunneling and over-barrier) for multiple particle types.
 3. Integrate AI-generated physical interpretation via Google Gemini.
 4. Support both light and dark themes with full preference persistence.
 5. Run entirely in the browser with zero user installation required.
@@ -32,7 +32,7 @@ An interactive, browser-based physics simulator that visualises quantum mechanic
 - **Four barrier types**: Single rectangular, double barrier, potential step, delta-like, free particle.
 - **Scattering decomposition**: Incident, reflected, and transmitted wave components via FFT-based directional splitting.
 - **Continuous source mode**: T/R averaged over the packet train.
-- **Numerical Mode calculator**: Supports electron, proton, neutron, alpha particle; energy/length units conversion; exact and approximate transmission formulas.
+- **Numerical Mode calculator**: Supports electron, proton, neutron, alpha particle; energy/length units conversion; exact transmission for E < U₀ and E ≥ U₀, with the high/wide-barrier approximation shown for comparison; relativistic-regime warnings.
 - **AI explanation**: Gemini 2.0 Flash interprets numerical results.
 - **Quick presets**: Alpha-decay and STM-like tunneling scenarios.
 - **Theme toggle**: Light / dark mode with `localStorage` persistence.
@@ -260,7 +260,7 @@ No user authentication. The Gemini API key is a server-side environment variable
 
 ### 4.2 Numerical Mode Page (`numerical-mode.html`)
 
-**Purpose**: Analytic calculation of tunneling probability T, reflection R, penetration depth δ, de Broglie wavelength λ, and γ parameter for a rectangular barrier. Optional AI-generated physical interpretation via Gemini.
+**Purpose**: Analytic calculation of transmission T, reflection R, decay constant β, penetration depth δ, de Broglie wavelength λ (relativistic), and γ parameter for a rectangular barrier, both below (tunneling) and above the barrier top. Optional AI-generated physical interpretation via Gemini.
 
 **Layout regions**:
 - **Inputs section** — particle type, energy (value + unit), barrier height (value + unit), barrier width (value + unit), action buttons, preset buttons.
@@ -278,7 +278,7 @@ No user authentication. The Gemini API key is a server-side environment variable
 
 **Validation**:
 - All three numeric inputs must be positive and finite.
-- Energy must be less than barrier height (E < U₀) for tunneling to apply.
+- E ≥ U₀ is computed with the over-barrier formula; β, γ and δ show `–` there.
 - Invalid inputs render error messages in `#message-area`.
 
 **Error handling**: API errors displayed inline in `#ai-explanation` panel. Network errors caught and shown as user-readable messages.
@@ -542,11 +542,10 @@ Log slider: `sliderPositionToEnergy()` maps 0–1000 → 0.001–50 eV logarithm
 
 **Validation rules**:
 - All numeric values must be positive and finite.
-- E must be < U₀ for tunneling calculation.
-- If E ≥ U₀: result cards show `–`, message explains over-barrier regime.
+- If E ≥ U₀: T and R use the over-barrier formula; β, γ and δ show `–` (no evanescent decay).
 
 **Error messages**: Displayed in `#message-area` div with `.error` class (red background).
-**Info messages**: Displayed in `#message-area` with `.info` class — includes which formula was used and βL value.
+**Info messages**: Displayed in `#message-area` with `.info` class — the regime and βL value, the high/wide-barrier approximation and its deviation from the exact T (βL ≥ 3), and relativistic or Klein-paradox warnings.
 
 **Submission**: Click "Calculate" button. No server call — pure in-browser computation.
 **Success**: 7 result cards populated with scientific notation values.
@@ -636,12 +635,13 @@ None — footer is a status bar with no navigation links.
   "barrierHeightLabel": "string",
   "barrierWidthLabel": "string",
   "T": "number",
+  "log10T": "number | null",
   "R": "number",
   "ratio": "number",
-  "gamma": "number",
-  "delta": "number",
+  "gamma": "number | null",
+  "delta": "number | null",
   "lambda": "number",
-  "betaL": "number",
+  "betaL": "number | null",
   "regime": "string",
   "messages": ["string"]
 }
@@ -902,7 +902,7 @@ The AI explanation uses a `explainRequestToken` counter. Each new request increm
 - [ ] Full WCAG 2.1 AA accessibility audit and remediation.
 
 ### Numerical Mode
-- [ ] Over-barrier scattering formulas (E ≥ U₀ regime).
+- [x] Over-barrier scattering formulas (E ≥ U₀ regime).
 - [ ] WKB approximation with display of comparison vs exact.
 - [ ] Arbitrary barrier shape input (numerical integration).
 - [ ] Export calculation results as PDF or LaTeX.

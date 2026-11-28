@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="css/numerical-mode.css" />
     <script type="module" src="js/theme-toggle.js?v=20260316" defer></script>
     <script type="module" src="js/mode-toggle.js?v=20260316" defer></script>
-    <script type="module" src="js/numerical-mode.js?v=20260316" defer></script>
+    <script type="module" src="js/numerical-mode.js?v=20261128" defer></script>
   </head>
 
   <body>
@@ -159,10 +159,9 @@
                 <div id="result-EU0" class="result-value">–</div>
               </div>
               <div class="result-card">
-                <div class="result-label">Transmission coefficient</div>
-                <div id="result-transmission-coefficient" class="result-value">
-                  –
-                </div>
+                <div class="result-label">Decay constant β</div>
+                <div id="result-beta" class="result-value">–</div>
+                <div id="result-beta-unit" class="result-note">units: m⁻¹</div>
               </div>
               <div class="result-card">
                 <div class="result-label">Gamma parameter γ</div>
@@ -171,12 +170,12 @@
               <div class="result-card">
                 <div class="result-label">Penetration depth δ = 1/β</div>
                 <div id="result-delta" class="result-value">–</div>
-                <div class="result-note">units: m</div>
+                <div id="result-delta-unit" class="result-note">units: m</div>
               </div>
               <div class="result-card">
                 <div class="result-label">de Broglie wavelength λ</div>
                 <div id="result-lambda" class="result-value">–</div>
-                <div class="result-note">units: m</div>
+                <div id="result-lambda-unit" class="result-note">units: m</div>
               </div>
             </div>
 
@@ -201,10 +200,21 @@
                 <li>
                   (γ/2)² = (1/4)[(1 − E/U₀)/(E/U₀) + (E/U₀)/(1 − E/U₀) − 2].
                 </li>
-                <li>T(L,E) = 1 / [cosh²(βL) + (γ/2)² sinh²(βL)] (exact).</li>
+                <li>
+                  T(L,E) = 1 / [cosh²(βL) + (γ/2)² sinh²(βL)] (exact; always the
+                  value shown).
+                </li>
                 <li>
                   T(L,E) ≈ 16(E/U₀)(1 − E/U₀) e^(−2βL) for high/wide barriers
-                  (βL ≳ 3).
+                  (βL ≥ 3), reported alongside for comparison.
+                </li>
+                <li>
+                  E &gt; U₀: T = 1 / [1 + U₀² sin²(k₂L) / (4E(E − U₀))], with
+                  k₂² = (2m/ℏ²)(E − U₀). E = U₀: T = 1 / (1 + mU₀L²/2ℏ²).
+                </li>
+                <li>
+                  λ = h/p with relativistic momentum pc = √(E² + 2E·mc²); equals
+                  h/√(2mE) for E ≪ mc².
                 </li>
               </ul>
             </section>

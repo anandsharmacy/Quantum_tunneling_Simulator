@@ -63,10 +63,11 @@ Quantum Tunneling Effect Simulator website.
     - β (barrier wavevector)
     - γ (gamma parameter from equation (31))
     - Penetration depth δ = 1/β
-    - de Broglie wavelength λ
+    - de Broglie wavelength λ (relativistic momentum)
     - Energy ratio E/U₀
-  - Chooses between exact and approximate transmission based on βL
-    (approximation used when βL ≳ 3, otherwise exact formula).
+  - Always displays the exact transmission, for E < U₀ (tunneling) and
+    E ≥ U₀ (over-barrier). When βL ≥ 3 it also reports the high/wide-barrier
+    approximation and its deviation from the exact value.
 
 **New CSS file**
 
@@ -85,8 +86,8 @@ Quantum Tunneling Effect Simulator website.
 - Results panel (right):
   - T, R, E/U₀.
   - β, γ, δ = 1/β, λ.
-  - Message area explaining whether exact or approximate formula was used and
-    any validation warnings.
+  - Message area giving the regime (thin, high/wide or over-barrier), the
+    approximation comparison, relativistic warnings and validation errors.
   - Short list of formulas implemented (equations (12), (13), (14), (31)).
 
 **Behaviour**
@@ -97,12 +98,11 @@ Quantum Tunneling Effect Simulator website.
   - The "Alpha decay" preset is applied by default so students see a realistic
     tunneling example immediately.
 - When the user clicks Calculate:
-  - Inputs are validated (positive values, recognised units, and E < U₀ for
-    tunneling).
+  - Inputs are validated (positive values, recognised units).
   - Values are converted to SI units and passed to the physics engine.
   - Results are displayed in scientific notation where appropriate.
-  - Informational messages indicate whether the exact vs approximate formula
-    is used and highlight edge cases.
+  - Informational messages report the regime, the approximation comparison
+    and relativistic warnings.
 - When the user clicks Reset:
   - The form, messages, and results are cleared and the default preset is
     restored.
@@ -307,8 +307,8 @@ For barriers where βL > 3 (high and/or wide), the transmission simplifies to:
 ## )e
 
 -2βL
-The calculator automatically determines when this approximation is valid and uses the
-appropriate formula.
+The calculator always displays the exact T and reports this approximation alongside
+it when βL ≥ 3 (it is within 0.5 % there).
 
 ## 4.5 Additional Calculated Parameters
 
@@ -316,7 +316,7 @@ appropriate formula.
 
 Penetration Depth: δ = 1/β (characteristic decay length in barrier)
 
-de Broglie Wavelength: λ = h/p = h/√(2mE) in free region
+de Broglie Wavelength: λ = h/p with relativistic momentum pc = √(E² + 2E·mc²) (≈ h/√(2mE) for E ≪ mc²)
 Energy Ratio: E/U
 
 ## 0
@@ -338,7 +338,7 @@ Energy Ratio: E/U
 3. Keep the calculator standalone
    - No shared container IDs or state with the simulator; it runs on its own page.
    - Inputs: particle type, E (+ unit), U₀ (+ unit), L (+ unit), presets, Calculate/Reset.
-   - Results: T, R, E/U₀, β, γ, δ = 1/β, λ, plus a message about exact vs. approximate use.
+   - Results: T, R, E/U₀, β, γ, δ = 1/β, λ, plus messages on regime, approximation and relativistic validity.
 
 4. Basic styling
    - numerical-mode.css uses the existing palette and layout conventions (grid/flex). Adjust if you want tighter spacing on mobile.
@@ -351,7 +351,8 @@ Energy Ratio: E/U
 6.1 Core compute call (already implemented)
 
 - computeResults({ particleType, energyValue, energyUnit, barrierHeightValue, barrierHeightUnit, barrierWidthValue, barrierWidthUnit })
-  - Returns { T, R, ratio, beta, gamma, delta, lambda, usedApprox, messages } with validation messages.
+  - Returns { ok, T, R, log10T, ratio, beta, betaL, gamma, delta, lambda, regime, messages }.
+  - Covered by js/numerical-mode.test.js (reference values in docs/AUDIT_REPORT.md).
 
   6.2 Adding Custom Presets
   To add your own physics scenarios, modify the PRESETS object:
@@ -366,8 +367,8 @@ Energy Ratio: E/U
 
 Category | Test | Expected
 Input validation | Negative energy / width / height | Error message; no T/R shown
-Regime check | E ≥ U₀ | Warning about over-barrier; no T/R computed
-Calculations | Alpha decay preset | T on the order of 10⁻⁶; R ≈ 1
+Regime check | E ≥ U₀ | Over-barrier T and R; β, γ, δ show –
+Calculations | Alpha decay preset | T = 6.039 × 10⁻⁴; R = 0.9994
 Calculations | STM preset | Very small T; no NaN
 Unit conversion | 1 MeV → eV | 1,000,000 eV
 Unit conversion | 1 fm → m | 1e-15 m
@@ -383,7 +384,7 @@ Reference problem:
 - Energy: 3.5 MeV
 - Barrier Height: 18 MeV
 - Barrier Width: 2.5 fm
-  Expected: T in the ~1e-6 range (order-of-magnitude check), R ≈ 1. Use exact vs. approximate as indicated by βL.
+  Expected: T = 6.039 × 10⁻⁴ (exact), R = 0.9994, βL ≈ 4.17. The approximation, shown alongside, gives 6.040 × 10⁻⁴.
 
 ## 8. Implementation Timeline
 
@@ -398,7 +399,7 @@ Problem | Likely Cause | Solution
 No styles | numerical-mode.css missing | Confirm link href in numerical-mode.html
 Toggle not working | mode-toggle.js not loaded | Ensure script tag is present on both pages
 NaN in results | Invalid inputs or unrecognised units | Validate inputs; check unit selectors
-Results stay “–” | Validation failed (see messages) | Enter positive values; ensure E < U₀ for tunneling
+Results stay “–” | Validation failed (see messages) | Enter positive values
 Mobile layout cramped | Viewport too narrow | Allow wrapping; adjust CSS spacing if desired
 
 9.2 Debugging Tips
