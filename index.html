@@ -20,7 +20,7 @@
       src="js/mode-toggle.js?v=20260517-drawer"
       defer
     ></script>
-    <script type="module" src="js/utils/ui.js?v=20260517-drawer" defer></script>
+    <script type="module" src="js/utils/ui.js?v=20261128" defer></script>
   </head>
 
   <body>
@@ -71,7 +71,7 @@
               overlay when enabled.
             </p>
             <p>
-              Use the <strong>Time Dependent / Independent</strong> menu for
+              Use the <strong>Run / Pause</strong> menu for
               temporal behavior and per-wave visibility toggles, while keeping
               the same physical controls for barrier height, width, and particle
               energy.
@@ -135,7 +135,7 @@
             <h2>How the Simulator Works</h2>
             <ol class="steps">
               <li>
-                <strong>Grid init:</strong> N = 1399 uniform points over x ∈
+                <strong>Grid init:</strong> N = 4195 uniform points over x ∈
                 [−160, 160] in units with ℏ = m = 1 (shown for an electron:
                 1 unit = 0.276 nm, energies in eV).
               </li>
@@ -150,12 +150,13 @@
                 regular intervals.
               </li>
               <li>
-                <strong>Hamiltonian:</strong> Kinetic energy via central
-                differences → tridiagonal matrix H with V(x) on diagonal.
+                <strong>Hamiltonian:</strong> Kinetic energy via the 4th-order
+                Numerov stencil, H = −½M⁻¹δ²/dx² + V with M = (1, 10, 1)/12,
+                accurate to ~2.5% up to 10 eV.
               </li>
               <li>
-                <strong>CN matrices:</strong> A = I + iαH, B = I − iαH
-                assembled; Thomas forward-sweep precomputed once.
+                <strong>CN matrices:</strong> A = M + iαMH, B = M − iαMH
+                (both tridiagonal); Thomas forward-sweep precomputed once.
               </li>
               <li>
                 <strong>Time loop:</strong> (1) RHS = B·ψⁿ, (2) solve A·ψⁿ⁺¹ =
@@ -173,7 +174,7 @@
                 R = left-moving probability before it (each plus what the
                 edges absorbed), so the incoming packet never counts as
                 reflected. With the continuous source on, they show the
-                steady-state split.
+                averaged split over the packet train.
               </li>
             </ol>
           </article>
@@ -217,7 +218,7 @@
         <button class="rbtn" id="btn-open-width">Menu</button>
         <button class="rbtn gray" id="btn-reset">RESET</button>
         <button class="rbtn" id="btn-open-mode">
-          Time Dependent /<br />Independent<br />
+          Run /<br />Pause<br />
           <span class="mbadge" id="modeBadge">T-DEPENDENT</span>
         </button>
 
@@ -272,7 +273,7 @@
             <input
               type="number"
               id="i-pe-main"
-              min="0.001"
+              min="0.05"
               max="10.0"
               step="0.0001"
               value="0.7200"
@@ -286,11 +287,11 @@
               min="0"
               max="1000"
               step="1"
-              value="367"
+              value="503"
             />
           </div>
           <div class="quick-slider-scale">
-            <span>0.001</span>
+            <span>0.05</span>
             <span>10.0</span>
           </div>
           <div class="quick-slider-note">
@@ -338,7 +339,7 @@
           <label>Barrier type</label>
           <select id="i-pot">
             <option value="single">Single Rectangular Barrier</option>
-            <option value="double">Double Slit</option>
+            <option value="double">Double Barrier</option>
             <option value="step">Potential Step</option>
             <option value="delta">Delta-like</option>
             <option value="none">Free Particle (no barrier)</option>
@@ -360,7 +361,7 @@
           <input
             type="number"
             id="i-Eev"
-            min="0.001"
+            min="0.05"
             max="10.0"
             step="0.0001"
             value="0.7200"
@@ -417,7 +418,7 @@
           <label>Select mode</label>
           <select id="i-mode">
             <option value="td">Time-Dependent (wavepacket evolution)</option>
-            <option value="ti">Time-Independent (frozen snapshot)</option>
+            <option value="ti">Paused (frozen snapshot)</option>
           </select>
         </div>
         <div class="mrow wave-toggle-group">
@@ -443,14 +444,14 @@
           <label>Continuous source mode (Time-Dependent only)</label>
           <label class="toggle-option">
             <input type="checkbox" id="i-continuous-source" />
-            <span>Enable continuous source (repeating packets, steady-state T/R)</span>
+            <span>Enable continuous source (repeating packets, T/R averaged over the train)</span>
           </label>
         </div>
         <p class="modal-note">
           <strong class="text-dark">Time-Dependent:</strong> Full CN
           propagation, wavepacket evolves in real time.<br /><br />
-          <strong class="text-dark">Time-Independent:</strong> Pauses evolution
-          — static analysis of T and R.<br /><br />
+          <strong class="text-dark">Paused:</strong> Freezes evolution
+          so you can inspect the current T and R.<br /><br />
           <strong class="text-dark">Scattering view:</strong> Displays incident,
           reflected, and transmitted components where ψ<sub>total</sub> = ψ<sub
             >incident</sub

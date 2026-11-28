@@ -29,9 +29,9 @@ An interactive, browser-based physics simulator that visualises quantum mechanic
 
 ### Key Features
 - **Live TDSE simulation** using the Crank–Nicolson scheme (unconditionally stable, norm-preserving).
-- **Four barrier types**: Single rectangular, double slit, potential step, delta-like, free particle.
+- **Four barrier types**: Single rectangular, double barrier, potential step, delta-like, free particle.
 - **Scattering decomposition**: Incident, reflected, and transmitted wave components via FFT-based directional splitting.
-- **Continuous source mode**: Steady-state flux-based T/R calculation.
+- **Continuous source mode**: T/R averaged over the packet train.
 - **Numerical Mode calculator**: Supports electron, proton, neutron, alpha particle; energy/length units conversion; exact and approximate transmission formulas.
 - **AI explanation**: Gemini 2.0 Flash interprets numerical results.
 - **Quick presets**: Alpha-decay and STM-like tunneling scenarios.
@@ -200,7 +200,7 @@ All state is held in module-level variables inside `simulation.js`:
 | `running` | `boolean` | Animation running flag |
 | `timeDependent` | `boolean` | TD vs TI mode |
 | `stepsPerFrame` | `number` | Simulation speed (1–7) |
-| `continuousSourceActive` | `boolean` | Steady-state injection mode |
+| `continuousSourceActive` | `boolean` | Repeating packet-train injection mode |
 | `view_x_min / view_x_max` | `number` | Viewport pan/zoom bounds |
 | `step` | `number` | Frame counter |
 
@@ -407,7 +407,7 @@ No user authentication. The Gemini API key is a server-side environment variable
 
 ### 5.7 Simulation Mode Modal (`#m-mode`)
 
-**Purpose**: Switch between Time-Dependent and Time-Independent modes; control wave layer visibility; enable continuous source.
+**Purpose**: Switch between Time-Dependent and Paused modes; control wave layer visibility; enable continuous source.
 
 **Fields**:
 
@@ -601,7 +601,7 @@ None — footer is a status bar with no navigation links.
 1. Click "Time Dependent / Independent" button.
 2. Mode modal opens, pre-filled with current settings via `syncModeModalFields()`.
 3. User selects mode, adjusts wave visibility checkboxes, optionally enables continuous source.
-4. Click "Apply" → `applyMode()` runs. Badge on button updates to "T-DEPENDENT" or "T-INDEPENDENT".
+4. Click "Apply" → `applyMode()` runs. Badge on button updates to "T-DEPENDENT" or "PAUSED".
 5. If continuous source is enabled: existing wavepacket is cleared, source injection begins ramping in over 200 steps.
 
 ### 9.4 Using Numerical Mode

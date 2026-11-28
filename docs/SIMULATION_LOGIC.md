@@ -39,7 +39,7 @@ In code:
 
 - Constants: `hbar = 1`, `m_ = 1`
 - Spatial domain: `x ∈ [x_min, x_max]` where `x_min = -160`, `x_max = 160`
-- Grid points: `Nx = 1399` (uniform grid, `dx ≈ 0.229`, about 23 points per wavelength at the default `k0 = 1.2`)
+- Grid points: `Nx = 4195` (uniform grid, `dx ≈ 0.0763`, about 69 points per wavelength at the default `k0 = 1.2`, 18 at 10 eV)
 - Time step: `dt = 0.05`
 
 ### Units shown in the UI
@@ -52,7 +52,7 @@ The engine works in units where ħ = m = 1. The UI treats the particle as an **e
 | Length | 1 | ħ/√(mₑ·eV) = 0.27605 nm | `NM_PER_UNIT` |
 | Time | 1 | ħ/eV = 0.65821 fs | `FS_PER_UNIT` |
 
-Conversion happens only at the boundary: `setBarrierWidthNm`/`getBarrierWidthNm`, the σ input in `applyWidth`, the nm x-axis, and the fs time readout. Defaults: V₀ = 1.00 eV, E = 0.72 eV (`k0 = 1.2`), barrier width 0.8 nm, σ = 1.38 nm (5 engine units), packet starting at x = −120 (−33.1 nm). Inputs are limited to width 0.1–20 nm, σ 0.5–3 nm and energy 0.001–10 eV. Above about 10 eV, k·dx > 1 and the grid can no longer resolve the wave.
+Conversion happens only at the boundary: `setBarrierWidthNm`/`getBarrierWidthNm`, the σ input in `applyWidth`, the nm x-axis, and the fs time readout. Defaults: V₀ = 1.00 eV, E = 0.72 eV (`k0 = 1.2`), barrier width 0.8 nm, σ = 1.38 nm (5 engine units), packet starting at x = −120 (−33.1 nm). Inputs are limited to width 0.1–20 nm, σ 0.5–3 nm and energy 0.05–10 eV. Below 0.05 eV the wavelength outgrows the 24-unit edge absorber, and about 6% would reflect back as false R. Up to 10 eV the Numerov grid keeps T within 2.5% of exact.
 
 ### Spatial discretization
 
@@ -69,7 +69,7 @@ Conversion happens only at the boundary: `setBarrierWidthNm`/`getBarrierWidthNm`
 `buildV()` fills `V_` based on `pot_type`:
 
 - **`single`**: rectangular barrier of width `Vw_` centered at 0, height `V0_`
-- **`double`**: two rectangular barriers separated by a fixed gap (a “double-slit-like” profile)
+- **`double`**: two rectangular barriers separated by a fixed gap (a 1D double barrier, not a 2D double slit)
 - **`step`**: a potential step at `x = 0`
 - **`delta`**: a narrow spike around `x = 0` (implemented as a thin rectangle)
 - **`none`**: free particle (`V_` left as zeros)
@@ -105,12 +105,11 @@ The CN update is written in matrix form:
 
 In code (`buildCN()`):
 
-- The kinetic second-derivative operator becomes a tridiagonal stencil.
-- The Hamiltonian diagonal is `(-2*coef + V_[i])` where:
-  - `coef = (-hbar*hbar)/(2*m_*dx*dx)`
-- Arrays representing the tridiagonal system are precomputed:
-  - Diagonal (real/imag): `A_dR`, `A_dI`, `B_dR`, `B_dI`
-  - Off-diagonal (imag only in this split form): `A_oI`, `B_oI`
+- The kinetic term uses the 4th-order compact (Numerov) scheme: \(H = -\tfrac{\hbar^2}{2m} M^{-1}\delta^2/dx^2 + V\) with \(M = \mathrm{tridiag}(1, 10, 1)/12\).
+- Both sides of the CN system are multiplied by \(M\), so the solved system is \((M \pm i\alpha H')\psi\) with \(H' = -\tfrac{\hbar^2}{2m}\delta^2/dx^2 + M V\). It stays tridiagonal and unitary.
+- Why: the plain 3-point stencil feels a lattice energy \((1-\cos k\,dx)/dx^2\) instead of \(k^2/2\). Its error grows like \((k\,dx)^2/12\), which made T up to 64% too low at 10 eV on the old 1399-point grid. Numerov's error grows like \((k\,dx)^4/240\). Together with the 3× finer grid, T stays within 2.5% of exact up to 10 eV.
+- Precomputed arrays: the imaginary parts of A, `A_dI` (diagonal), `A_upI` and `A_loI` (off-diagonals). Real parts are the constants `M_DIAG = 10/12` and `M_OFF = 1/12`. B is M minus the same imaginary parts.
+- The Thomas forward-sweep factors `gR/gI` and `cpR/cpI` depend only on A, so they are also precomputed. Each step then costs one forward and one backward pass.
 
 ### One solver step
 
@@ -149,7 +148,7 @@ The UI “speed” does **not change** `dt`. Instead it changes:
 
 So the simulation advances more (or fewer) solver steps per rendered frame while preserving the underlying discretization.
 
-### Time-dependent vs time-independent mode
+### Time-dependent vs paused mode
 
 - `timeDependent = true`: the solver advances each frame.
 - `timeDependent = false`: the solver is paused (state is still drawn).
@@ -231,8 +230,8 @@ Resizing is triggered via:
 
 - `t` = |ψ|² past the barrier's right edge, plus `absorbedRightProb`. For a step potential (the barrier reaches the right wall), it is everything from the step onward.
 - `r` = |ψ₋|² left of the barrier, plus `absorbedLeftProb`. ψ₋ is the left-moving part of ψ, from an FFT split. The incoming packet is right-moving, so it never counts as reflected.
-- **Single packet:** T = t and R = r, i.e. "so far". Both read 0 until the packet reaches the barrier, then grow to their final values. At the defaults the final values are T ≈ 0.052 and R ≈ 0.948, against an exact value of 0.0536 averaged over the packet's momentum spread.
-- **Packet train:** the steady-state split T = t/(t+r) and R = r/(t+r). It shows "—" until at least half a packet has resolved.
+- **Single packet:** T = t and R = r, i.e. "so far". Both read 0 until the packet reaches the barrier, then grow to their final values. At the defaults the final values are T ≈ 0.054 and R ≈ 0.946, against an exact value of 0.0536 averaged over the packet's momentum spread.
+- **Packet train:** the train-averaged split T = t/(t+r) and R = r/(t+r). It shows "—" until at least half a packet has resolved.
 - No barrier (`pot_type = 'none'`): T and R are undefined and show "—".
 - Low energy: when k₀σ is small, a Gaussian really contains k < 0 parts that move away from the barrier from t = 0. `addPacket()` measures that share once (`emittedLeftShare`) and `getScatteringTR()` takes it out of r and out of the total. T and R are therefore fractions of the probability that actually headed for the barrier. At the defaults the share is about 0.
 

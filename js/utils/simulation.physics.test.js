@@ -105,7 +105,8 @@ describe('scattering readout', () => {
   });
 
   it("does not count a low-energy packet's own left-moving part as reflection", () => {
-    loadScenario({ energyEv: '0.01' }); // k0·σ ≈ 0.7: ~6% of the packet moves left from t = 0
+    // Lowest energy, narrowest packet: k0·σ ≈ 0.57, so ~13% of the packet moves left from t = 0.
+    loadScenario({ energyEv: '0.05', sigmaNm: '0.5' });
     run(1);
     expect(getScatteringTR().R).toBeLessThan(1e-3); // was 0.063
   });
@@ -138,18 +139,30 @@ describe('accuracy', () => {
     expect(getPotentialArea()).toBeCloseTo(0.8 / NM_PER_UNIT, 9); // V0 = 1
   });
 
-  it('default transmission is within 4% of the exact packet-averaged value 0.0536', () => {
+  it('default transmission is within 1% of the exact packet-averaged value 0.0536', () => {
     loadScenario();
     run(6000);
     const { T } = getScatteringTR();
-    expect(T).toBeGreaterThan(0.0515);
-    expect(T).toBeLessThan(0.0557);
+    expect(T).toBeGreaterThan(0.0531);
+    expect(T).toBeLessThan(0.0541);
   });
 
   it('over-barrier leak through a 5.52 nm barrier is resolved', () => {
     loadScenario({ widthNm: '5.521' });
-    run(6000);
-    // Exact 0.0059; old grid 0.0022; new grid ≈ 0.0042
-    expect(getScatteringTR().T).toBeGreaterThan(0.0035);
+    // Near-threshold components crawl through the 20-unit barrier, so T is
+    // still rising at 6000 steps (0.0051); by 12000 it is 0.0057 of exact 0.00595.
+    run(12000);
+    const { T } = getScatteringTR();
+    expect(T).toBeGreaterThan(0.0055);
+    expect(T).toBeLessThan(0.0062);
+  });
+
+  it('high-energy transmission (E = V0 = 10 eV, 0.4 nm) is within 5% of exact 0.1076', () => {
+    // Old 2nd-order grid: 0.038 (−64%) from k·dx dispersion; now ≈ 0.106.
+    loadScenario({ energyEv: '10', v0: 10, widthNm: '0.4' });
+    run(2200);
+    const { T } = getScatteringTR();
+    expect(T).toBeGreaterThan(0.1022);
+    expect(T).toBeLessThan(0.113);
   });
 });

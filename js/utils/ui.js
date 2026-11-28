@@ -24,7 +24,9 @@ import {
   k0,
   V0_,
   setRunning,
-} from "./simulation.js?v=20260517";
+  ENERGY_MIN_EV as ENERGY_MIN,
+  ENERGY_MAX_EV as ENERGY_MAX,
+} from "./simulation.js?v=20261128";
 
 // Helper to display the height change toast (moved from original main.js)
 function showHeightToast(delta) {
@@ -119,8 +121,6 @@ function updateQuickParameterDisplays() {
   if (energyModal) energyModal.value = energy.toFixed(4);
 }
 
-const ENERGY_MIN = 0.001;
-const ENERGY_MAX = 10.0;
 const ENERGY_SLIDER_MAX = 1000;
 const DRAWER_STORAGE_KEY = "qt-info-drawer-open";
 
@@ -473,7 +473,13 @@ function sanitizeNumberInput(
 document.addEventListener("DOMContentLoaded", () => {
   const numberConfig = [
     { id: "i-Vw", min: 0.1, max: 20, fallback: 0.8, decimals: 2 },
-    { id: "i-Eev", min: 0.001, max: 10.0, fallback: 0.72, decimals: 4 },
+    {
+      id: "i-Eev",
+      min: ENERGY_MIN,
+      max: ENERGY_MAX,
+      fallback: 0.72,
+      decimals: 4,
+    },
     { id: "i-sig", min: 0.5, max: 3, fallback: 1.38, decimals: 2 },
   ];
 

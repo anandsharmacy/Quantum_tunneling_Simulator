@@ -113,12 +113,12 @@ describe('Packet train', () => {
   });
 
   it('low-energy train shows no T/R before any packet reaches the barrier', () => {
-    loadScenario({ continuous: true, energyEv: '0.001' });
-    run(30000); // 2 packets out; the first reaches the barrier near step 53700
+    loadScenario({ continuous: true, energyEv: '0.05' });
+    run(3000); // first packet has moved ~47 of the 120 units to the barrier
     expect(getScatteringTR().R).toBeNaN(); // was 1.0000
   });
 
-  it('low-energy emission interval is finite', () => {
+  it('low-energy emission interval is finite (input below 0.05 eV is clamped)', () => {
     loadScenario({ continuous: true, energyEv: '0.001' });
     expect(getEmitIntervalSteps()).toBeLessThanOrEqual(24000);
   });

@@ -13,14 +13,18 @@ let resizeObserver = null;
 // and one time unit is hbar/eV. Convert only at the UI boundary.
 export const NM_PER_UNIT = 0.27605,
   FS_PER_UNIT = 0.65821;
+export const ENERGY_MIN_EV = 0.05,
+  ENERGY_MAX_EV = 10.0;
 const hbar = 1,
   m_ = 1,
   x_min = -160,
   x_max = 160;
 let view_x_min = x_min,
   view_x_max = x_max;
-// dx = 320/1398 ≈ 0.229 (≈ 23 points per wavelength at the default k0 = 1.2).
-const Nx = 1399,
+// dx = 320/4194 ≈ 0.0763 (≈ 69 points per wavelength at the default k0 = 1.2,
+// ≈ 18 at the 10 eV cap). With the Numerov kinetic term in buildCN this keeps
+// T within ~2.5% of the exact packet-averaged value over the whole 0.05–10 eV range.
+const Nx = 4195,
   dt = 0.05;
 let step = 0,
   running = true,
@@ -33,7 +37,11 @@ export let k0 = 1.2,
   V0_ = 1.0,
   Vw_ = 0.8 / NM_PER_UNIT;
 let dx, x_, psiR, psiI, V_;
-let A_dR, A_dI, B_dR, B_dI, A_oI, B_oI, cpR, cpI, rhsR, rhsI;
+// Tridiagonal CN operators. A = M + i·(dt/2)·H', B = M − i·(dt/2)·H' share real
+// parts (M) and have opposite imaginary parts, so only A's imaginary parts are stored.
+let A_dI, A_upI, A_loI, cpR, cpI, gR, gI, dpR, dpI, rhsR, rhsI;
+const M_DIAG = 10 / 12,
+  M_OFF = 1 / 12;
 let fftWorkspace = null;
 
 // Continuous source: a train of copies of the default packet, one every
@@ -129,41 +137,47 @@ export function buildV() {
 }
 
 export function buildCN() {
-  // Crank–Nicolson setup:
-  // (I + i dt H / 2hbar) ψ^{n+1} = (I - i dt H / 2hbar) ψ^n
-  // We store tridiagonal terms in split real/imag form.
+  // Crank–Nicolson, (I + i dt H / 2hbar) ψ^{n+1} = (I - i dt H / 2hbar) ψ^n,
+  // with a Numerov (compact 4th-order) kinetic term:
+  //   H = -(hbar²/2m) M⁻¹ δ²/dx² + V,   M = tridiag(1, 10, 1) / 12.
+  // Multiplying both sides by M keeps them tridiagonal:
+  //   (M ± i bt H') with H' = -(hbar²/2m) δ²/dx² + M·V.
+  // Still unitary and O(N), but the k·dx dispersion error drops from
+  // ~(k dx)²/12 to ~(k dx)⁴/240, which is what made high-energy T wrong.
   const coef = (-hbar * hbar) / (2 * m_ * dx * dx),
     bt = dt / (2 * hbar);
-  A_dR = new Float64Array(Nx);
   A_dI = new Float64Array(Nx);
-  B_dR = new Float64Array(Nx);
-  B_dI = new Float64Array(Nx);
+  A_upI = new Float64Array(Nx); // A[i][i+1]
+  A_loI = new Float64Array(Nx); // A[i][i-1]
   for (let i = 0; i < Nx; i++) {
-    const Hd = -2 * coef + V_[i];
-    A_dR[i] = 1;
-    A_dI[i] = bt * Hd;
-    B_dR[i] = 1;
-    B_dI[i] = -bt * Hd;
+    A_dI[i] = bt * (-2 * coef + M_DIAG * V_[i]);
+    if (i < Nx - 1) A_upI[i] = bt * (coef + M_OFF * V_[i + 1]);
+    if (i > 0) A_loI[i] = bt * (coef + M_OFF * V_[i - 1]);
   }
-  A_oI = bt * coef;
-  B_oI = -bt * coef;
-  cpR = new Float64Array(Nx - 1);
-  cpI = new Float64Array(Nx - 1);
-  const br = A_dR[0],
-    bi = A_dI[0];
-  let mg = br * br + bi * bi;
-  cpR[0] = (A_oI * bi) / mg;
-  cpI[0] = (A_oI * br) / mg;
-  for (let i = 1; i < Nx - 1; i++) {
-    const dr = A_dR[i] - -A_oI * cpI[i - 1],
-      di = A_dI[i] - A_oI * cpR[i - 1];
-    mg = dr * dr + di * di;
-    cpR[i] = (A_oI * di) / mg;
-    cpI[i] = (A_oI * dr) / mg;
+  // The Thomas forward sweep depends only on A, so precompute it once:
+  // g_i = 1 / (A[i][i] − A[i][i-1]·c'_{i-1}),  c'_i = A[i][i+1]·g_i.
+  cpR = new Float64Array(Nx);
+  cpI = new Float64Array(Nx);
+  gR = new Float64Array(Nx);
+  gI = new Float64Array(Nx);
+  for (let i = 0; i < Nx; i++) {
+    let dr = M_DIAG,
+      di = A_dI[i];
+    if (i > 0) {
+      dr -= M_OFF * cpR[i - 1] - A_loI[i] * cpI[i - 1];
+      di -= M_OFF * cpI[i - 1] + A_loI[i] * cpR[i - 1];
+    }
+    const mg = dr * dr + di * di;
+    gR[i] = dr / mg;
+    gI[i] = -di / mg;
+    cpR[i] = M_OFF * gR[i] - A_upI[i] * gI[i];
+    cpI[i] = M_OFF * gI[i] + A_upI[i] * gR[i];
   }
-  // RHS scratch buffers reused each timestep.
+  // Scratch buffers reused each timestep.
   rhsR = new Float64Array(Nx);
   rhsI = new Float64Array(Nx);
+  dpR = new Float64Array(Nx);
+  dpI = new Float64Array(Nx);
 }
 
 export function initPsi() {
@@ -204,38 +218,34 @@ function addPacket(center) {
 export function applyB(pR, pI, oR, oI) {
   // Apply matrix B to current state: o = B * ψ^n.
   // This builds the complex RHS for the CN linear solve.
+  // B = M − i bt H': real parts from M, imaginary parts are −A's.
   for (let i = 0; i < Nx; i++) {
-    oR[i] = B_dR[i] * pR[i] - B_dI[i] * pI[i];
-    oI[i] = B_dR[i] * pI[i] + B_dI[i] * pR[i];
+    oR[i] = M_DIAG * pR[i] + A_dI[i] * pI[i];
+    oI[i] = M_DIAG * pI[i] - A_dI[i] * pR[i];
     if (i > 0) {
-      oR[i] += -B_oI * pI[i - 1];
-      oI[i] += B_oI * pR[i - 1];
+      oR[i] += M_OFF * pR[i - 1] + A_loI[i] * pI[i - 1];
+      oI[i] += M_OFF * pI[i - 1] - A_loI[i] * pR[i - 1];
     }
     if (i < Nx - 1) {
-      oR[i] += -B_oI * pI[i + 1];
-      oI[i] += B_oI * pR[i + 1];
+      oR[i] += M_OFF * pR[i + 1] + A_upI[i] * pI[i + 1];
+      oI[i] += M_OFF * pI[i + 1] - A_upI[i] * pR[i + 1];
     }
   }
   oR[0] = oI[0] = oR[Nx - 1] = oI[Nx - 1] = 0;
 }
 
 export function thomas() {
-  // Solve A * ψ^{n+1} = RHS using complex Thomas algorithm (O(N)).
-  const dpR = new Float64Array(Nx),
-    dpI = new Float64Array(Nx);
-  const br = A_dR[0],
-    bi = A_dI[0];
-  let mg = br * br + bi * bi;
-  dpR[0] = (rhsR[0] * br + rhsI[0] * bi) / mg;
-  dpI[0] = (rhsI[0] * br - rhsR[0] * bi) / mg;
-  for (let i = 1; i < Nx; i++) {
-    const dr = A_dR[i] - -A_oI * cpI[i - 1],
-      di = A_dI[i] - A_oI * cpR[i - 1];
-    mg = dr * dr + di * di;
-    const nr = rhsR[i] - -A_oI * dpI[i - 1],
-      ni = rhsI[i] - A_oI * dpR[i - 1];
-    dpR[i] = (nr * dr + ni * di) / mg;
-    dpI[i] = (ni * dr - nr * di) / mg;
+  // Solve A * ψ^{n+1} = RHS using complex Thomas algorithm (O(N)),
+  // with the forward-sweep factors g, c' precomputed in buildCN.
+  for (let i = 0; i < Nx; i++) {
+    let nr = rhsR[i],
+      ni = rhsI[i];
+    if (i > 0) {
+      nr -= M_OFF * dpR[i - 1] - A_loI[i] * dpI[i - 1];
+      ni -= M_OFF * dpI[i - 1] + A_loI[i] * dpR[i - 1];
+    }
+    dpR[i] = nr * gR[i] - ni * gI[i];
+    dpI[i] = nr * gI[i] + ni * gR[i];
   }
   psiR[Nx - 1] = dpR[Nx - 1];
   psiI[Nx - 1] = dpI[Nx - 1];
@@ -507,7 +517,7 @@ export function getScatteringTR() {
   //   t = |ψ|² past the barrier's right edge (or inside a step) + right-edge absorption
   //   r = left-moving |ψ₋|² left of the barrier + left-edge absorption
   // so the incoming packet never counts as reflected.
-  // Single packet: T = t, R = r ("so far"). Packet train: the steady-state
+  // Single packet: T = t, R = r ("so far"). Packet train: the train-averaged
   // split t/(t+r), r/(t+r), once at least half a packet has resolved.
   const span = getBarrierSpan();
   if (!span.hasBarrier) return { T: NaN, R: NaN };
@@ -617,9 +627,10 @@ export function draw() {
   ctx.font = '11px Inter,sans-serif';
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
+  const yDecimals = yTS < 0.1 ? 2 : 1; // 0.05 steps need 2 dp, else 0.05 prints as "0.1"
   for (let yv = Math.ceil(ymin / yTS) * yTS; yv <= ymax + 0.001; yv += yTS) {
     const py = toY(yv);
-    const lbl = Math.abs(yv) < 0.001 ? '0.0' : yv.toFixed(1);
+    const lbl = Math.abs(yv) < 0.001 ? (0).toFixed(yDecimals) : yv.toFixed(yDecimals);
     ctx.fillText(lbl, 58 - 6, py);
   }
   ctx.textAlign = 'center';
@@ -871,9 +882,10 @@ export function getParticleEnergyEv() {
 export function setParticleEnergyEv(value) {
   const next = Number(value);
   if (Number.isFinite(next)) {
-    // Above ~10 eV, k·dx > 1 and the grid can no longer resolve the wave.
-    const energy = Math.max(-50.0, Math.min(10.0, next));
-    k0 = Math.sqrt(Math.max(0, 2 * energy));
+    // 0.05–10 eV. Below 0.05 eV the wavelength outgrows the edge absorber and
+    // ~6% reflects back as fake R; up to 10 eV the grid keeps T within ~2.5%.
+    const energy = Math.max(ENERGY_MIN_EV, Math.min(ENERGY_MAX_EV, next));
+    k0 = Math.sqrt(2 * energy);
     const live = document.getElementById('pe-live');
     if (live) live.textContent = energy.toFixed(4);
     buildCN();
@@ -1034,11 +1046,12 @@ export function changeSpeed(delta) {
 export function applyWidth() {
   // Apply all modal controls that impact the PDE state.
   pot_type = document.getElementById('i-pot').value;
-  setBarrierWidthNm(document.getElementById('i-Vw').value);
-  setParticleEnergyEv(document.getElementById('i-Eev').value);
+  // σ first: the width/energy setters auto-zoom using the current σ.
   const sigmaNm = parseFloat(document.getElementById('i-sig').value);
   if (Number.isFinite(sigmaNm))
     sigma = Math.max(0.5, Math.min(3.0, sigmaNm)) / NM_PER_UNIT;
+  setBarrierWidthNm(document.getElementById('i-Vw').value);
+  setParticleEnergyEv(document.getElementById('i-Eev').value);
   setSimulationSpeed(document.getElementById('i-spd').value);
   buildV();
   buildCN();
@@ -1047,11 +1060,11 @@ export function applyWidth() {
 }
 
 export function applyMode() {
-  // Time-independent mode freezes stepping; draw still runs for inspection.
+  // "Paused" mode (internal id: ti) freezes stepping; draw still runs for inspection.
   timeDependent = document.getElementById('i-mode').value === 'td';
   document.getElementById('modeBadge').textContent = timeDependent
     ? 'T-DEPENDENT'
-    : 'T-INDEPENDENT';
+    : 'PAUSED';
   
   // Read continuous source toggle
   const continuousSourceCheckbox = document.getElementById('i-continuous-source');
@@ -1091,7 +1104,7 @@ export function resetSim() {
   const modeBadge = document.getElementById('modeBadge');
   if (modeBadge) modeBadge.textContent = timeDependent
     ? 'T-DEPENDENT'
-    : 'T-INDEPENDENT';
+    : 'PAUSED';
   const continuousEl = document.getElementById('i-continuous-source');
   if (continuousEl) continuousEl.checked = continuousSourceActive;
 }

@@ -103,7 +103,7 @@ describe("resetSim", () => {
     expect(x0_).toBeLessThanOrEqual(-80);
     expect(getStepCount()).toBe(0);
     expect(globalThis.document.getElementById("modeBadge").textContent).toBe(
-      "T-INDEPENDENT",
+      "PAUSED",
     );
     expect(globalThis.document.getElementById("v0-live").textContent).toBe(
       "2.75",
