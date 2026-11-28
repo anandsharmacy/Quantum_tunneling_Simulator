@@ -411,6 +411,27 @@ canvas {
   margin-bottom: 3px;
 }
 
+/* Native MathML equations: stacked fractions, real exponents and limits. */
+.eq {
+  overflow-x: auto;
+}
+
+.eq math[display="block"] {
+  font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", math;
+  font-size: 1.3rem;
+  margin: 10px 0;
+  text-align: left;
+}
+
+.eq-note {
+  display: block;
+  font-family: "Inter", sans-serif;
+  font-size: 0.74rem;
+  line-height: 1.6;
+  color: var(--text2);
+  margin-top: 2px;
+}
+
 .steps {
   list-style: none;
   counter-reset: s;

@@ -9,7 +9,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="css/tailwind.css" />
-    <link rel="stylesheet" href="css/components.css?v=20260517-drawer" />
+    <link rel="stylesheet" href="css/components.css?v=20261128" />
     <script
       type="module"
       src="js/theme-toggle.js?v=20260517-drawer"
@@ -104,29 +104,182 @@
             <h2>Equations Used</h2>
             <h3>Time-Dependent Schrödinger Equation</h3>
             <div class="eq">
-              <span class="eq-lbl">Governing equation</span>iℏ ∂ψ/∂t = Ĥψ =
-              [−ℏ²/2m · ∂²/∂x² + V(x)] ψ
+              <span class="eq-lbl">Governing equation</span>
+              <math display="block">
+                <mi>i</mi><mi>ℏ</mi>
+                <mfrac><mrow><mo>∂</mo><mi>ψ</mi></mrow><mrow><mo>∂</mo><mi>t</mi></mrow></mfrac>
+                <mo>=</mo>
+                <mover accent="true"><mi>H</mi><mo>^</mo></mover><mi>ψ</mi>
+                <mo>=</mo>
+                <mrow>
+                  <mo>[</mo>
+                  <mo>−</mo>
+                  <mfrac><msup><mi>ℏ</mi><mn>2</mn></msup><mrow><mn>2</mn><mi>m</mi></mrow></mfrac>
+                  <mfrac><msup><mo>∂</mo><mn>2</mn></msup><mrow><mo>∂</mo><msup><mi>x</mi><mn>2</mn></msup></mrow></mfrac>
+                  <mo>+</mo>
+                  <mi>V</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo>
+                  <mo>]</mo>
+                </mrow>
+                <mi>ψ</mi>
+              </math>
+              <span class="eq-note">
+                ψ(x, t): wavefunction · m: particle mass · V(x): barrier
+                potential · |ψ|² is the probability density.
+              </span>
             </div>
-            <h3>Crank–Nicolson Scheme</h3>
+
+            <h3>Crank–Nicolson Time Step</h3>
             <div class="eq">
-              <span class="eq-lbl">CN update (α = Δt/2ℏ)</span>(I + iα·Ĥ) ψⁿ⁺¹ =
-              (I − iα·Ĥ) ψⁿ
+              <span class="eq-lbl">One step of size Δt</span>
+              <math display="block">
+                <mrow>
+                  <mo>(</mo><mi>I</mi><mo>+</mo>
+                  <mfrac><mrow><mi>i</mi><mi>Δ</mi><mi>t</mi></mrow><mrow><mn>2</mn><mi>ℏ</mi></mrow></mfrac>
+                  <mover accent="true"><mi>H</mi><mo>^</mo></mover>
+                  <mo>)</mo>
+                </mrow>
+                <msup><mi>ψ</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msup>
+                <mo>=</mo>
+                <mrow>
+                  <mo>(</mo><mi>I</mi><mo>−</mo>
+                  <mfrac><mrow><mi>i</mi><mi>Δ</mi><mi>t</mi></mrow><mrow><mn>2</mn><mi>ℏ</mi></mrow></mfrac>
+                  <mover accent="true"><mi>H</mi><mo>^</mo></mover>
+                  <mo>)</mo>
+                </mrow>
+                <msup><mi>ψ</mi><mi>n</mi></msup>
+              </math>
+              <span class="eq-note">
+                Stable for any Δt and unitary: total probability is conserved
+                at every step.
+              </span>
             </div>
+
+            <h3>Space Derivative (Numerov, 4th order)</h3>
+            <div class="eq">
+              <span class="eq-lbl">At grid point j, spacing Δx</span>
+              <math display="block">
+                <mfrac>
+                  <mrow>
+                    <msub><mi>ψ</mi><mrow><mi>j</mi><mo>+</mo><mn>1</mn></mrow></msub>
+                    <mo>−</mo><mn>2</mn><msub><mi>ψ</mi><mi>j</mi></msub><mo>+</mo>
+                    <msub><mi>ψ</mi><mrow><mi>j</mi><mo>−</mo><mn>1</mn></mrow></msub>
+                  </mrow>
+                  <mrow><mi>Δ</mi><msup><mi>x</mi><mn>2</mn></msup></mrow>
+                </mfrac>
+                <mo>=</mo>
+                <mfrac><mn>1</mn><mn>12</mn></mfrac>
+                <mrow>
+                  <mo>(</mo>
+                  <msubsup><mi>ψ</mi><mrow><mi>j</mi><mo>+</mo><mn>1</mn></mrow><mo>″</mo></msubsup>
+                  <mo>+</mo><mn>10</mn>
+                  <msubsup><mi>ψ</mi><mi>j</mi><mo>″</mo></msubsup>
+                  <mo>+</mo>
+                  <msubsup><mi>ψ</mi><mrow><mi>j</mi><mo>−</mo><mn>1</mn></mrow><mo>″</mo></msubsup>
+                  <mo>)</mo>
+                </mrow>
+              </math>
+              <span class="eq-note">
+                ψ″ = ∂²ψ/∂x². More accurate than the plain 3-point rule, so T
+                stays within 2.5% of the exact value up to 10 eV.
+              </span>
+            </div>
+
             <h3>Initial Gaussian Wavepacket</h3>
             <div class="eq">
-              <span class="eq-lbl">ψ(x,0)</span>ψ = (2πσ²)^(−1/4) ·
-              exp[−(x−x₀)²/4σ²] · e^(ik₀x)
+              <span class="eq-lbl">At t = 0</span>
+              <math display="block">
+                <mi>ψ</mi><mo stretchy="false">(</mo><mi>x</mi><mo>,</mo><mn>0</mn><mo stretchy="false">)</mo>
+                <mo>=</mo>
+                <mfrac>
+                  <mn>1</mn>
+                  <msup>
+                    <mrow><mo>(</mo><mn>2</mn><mi>π</mi><msup><mi>σ</mi><mn>2</mn></msup><mo>)</mo></mrow>
+                    <mrow><mn>1</mn><mo>/</mo><mn>4</mn></mrow>
+                  </msup>
+                </mfrac>
+                <mi>exp</mi>
+                <mrow>
+                  <mo>(</mo><mo>−</mo>
+                  <mfrac>
+                    <msup><mrow><mo stretchy="false">(</mo><mi>x</mi><mo>−</mo><msub><mi>x</mi><mn>0</mn></msub><mo stretchy="false">)</mo></mrow><mn>2</mn></msup>
+                    <mrow><mn>4</mn><msup><mi>σ</mi><mn>2</mn></msup></mrow>
+                  </mfrac>
+                  <mo>)</mo>
+                </mrow>
+                <msup><mi>e</mi><mrow><mi>i</mi><msub><mi>k</mi><mn>0</mn></msub><mi>x</mi></mrow></msup>
+              </math>
+              <span class="eq-note">
+                x₀: start position · σ: packet width · k₀: mean wave number,
+                with E = ℏ²k₀²/2m.
+              </span>
             </div>
+
             <h3>Transmission &amp; Reflection</h3>
             <div class="eq">
-              <span class="eq-lbl">Probabilities</span>T = ∫_{x&gt;x_R} |ψ|² dx
-              &nbsp;|&nbsp; R = ∫_{x&lt;x_L} |ψ₋|² dx &nbsp;(x_L, x_R = barrier
-              edges; ψ₋ = left-moving part; plus what the edges absorbed)
+              <span class="eq-lbl">Measured probabilities</span>
+              <math display="block">
+                <mi>T</mi><mo>=</mo>
+                <msubsup><mo>∫</mo><msub><mi>x</mi><mi>R</mi></msub><mi>∞</mi></msubsup>
+                <msup><mrow><mo>|</mo><mi>ψ</mi><mo>|</mo></mrow><mn>2</mn></msup>
+                <mspace width="0.17em"></mspace><mi>d</mi><mi>x</mi>
+                <mo>+</mo>
+                <msubsup><mi>P</mi><mi>R</mi><mtext>abs</mtext></msubsup>
+              </math>
+              <math display="block">
+                <mi>R</mi><mo>=</mo>
+                <msubsup><mo>∫</mo><mrow><mo>−</mo><mi>∞</mi></mrow><msub><mi>x</mi><mi>L</mi></msub></msubsup>
+                <msup><mrow><mo>|</mo><msub><mi>ψ</mi><mtext>left</mtext></msub><mo>|</mo></mrow><mn>2</mn></msup>
+                <mspace width="0.17em"></mspace><mi>d</mi><mi>x</mi>
+                <mo>+</mo>
+                <msubsup><mi>P</mi><mi>L</mi><mtext>abs</mtext></msubsup>
+              </math>
+              <span class="eq-note">
+                x<sub>L</sub>, x<sub>R</sub>: left and right barrier edges ·
+                ψ<sub>left</sub>: left-moving part of ψ (from an FFT) · P<sup>abs</sup>:
+                probability already absorbed at that edge of the box.
+              </span>
             </div>
-            <h3>WKB Estimate (rectangular barrier)</h3>
+
+            <h3>Rectangular Barrier (E &lt; V₀)</h3>
             <div class="eq">
-              <span class="eq-lbl">Tunneling probability</span>T ≈ exp[−2L
-              √(2m(V₀−E)) / ℏ]
+              <span class="eq-lbl">Exact, and the thick-barrier limit</span>
+              <math display="block">
+                <mi>κ</mi><mo>=</mo>
+                <mfrac>
+                  <msqrt><mn>2</mn><mi>m</mi><mo stretchy="false">(</mo><msub><mi>V</mi><mn>0</mn></msub><mo>−</mo><mi>E</mi><mo stretchy="false">)</mo></msqrt>
+                  <mi>ℏ</mi>
+                </mfrac>
+              </math>
+              <math display="block">
+                <mi>T</mi><mo>=</mo>
+                <msup>
+                  <mrow>
+                    <mo>[</mo><mn>1</mn><mo>+</mo>
+                    <mfrac>
+                      <mrow><msubsup><mi>V</mi><mn>0</mn><mn>2</mn></msubsup><mspace width="0.17em"></mspace><msup><mi>sinh</mi><mn>2</mn></msup><mo stretchy="false">(</mo><mi>κ</mi><mi>L</mi><mo stretchy="false">)</mo></mrow>
+                      <mrow><mn>4</mn><mi>E</mi><mo stretchy="false">(</mo><msub><mi>V</mi><mn>0</mn></msub><mo>−</mo><mi>E</mi><mo stretchy="false">)</mo></mrow>
+                    </mfrac>
+                    <mo>]</mo>
+                  </mrow>
+                  <mrow><mo>−</mo><mn>1</mn></mrow>
+                </msup>
+                <mspace width="1em"></mspace>
+                <mo>≈</mo>
+                <mspace width="1em"></mspace>
+                <mn>16</mn>
+                <mfrac><mi>E</mi><msub><mi>V</mi><mn>0</mn></msub></mfrac>
+                <mrow>
+                  <mo>(</mo><mn>1</mn><mo>−</mo>
+                  <mfrac><mi>E</mi><msub><mi>V</mi><mn>0</mn></msub></mfrac>
+                  <mo>)</mo>
+                </mrow>
+                <msup><mi>e</mi><mrow><mo>−</mo><mn>2</mn><mi>κ</mi><mi>L</mi></mrow></msup>
+              </math>
+              <span class="eq-note">
+                L: barrier width · κ: decay rate inside the barrier. The
+                approximation holds when κL ≫ 1. Numerical Mode computes the
+                exact form.
+              </span>
             </div>
           </article>
 
