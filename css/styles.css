@@ -485,6 +485,19 @@ canvas {
   background: var(--chip-h);
 }
 
+/* Auto zoom toggle when off: muted, with a slash through the icon. */
+.icon-off-slash {
+  display: none;
+}
+
+.icon-btn[aria-pressed="false"] {
+  color: var(--text3);
+}
+
+.icon-btn[aria-pressed="false"] .icon-off-slash {
+  display: inline;
+}
+
 .icon-btn:active .icon-circle {
   transform: scale(0.94);
 }

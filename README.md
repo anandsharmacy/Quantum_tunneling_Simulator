@@ -58,6 +58,7 @@ Open the **[live simulator](https://tunnelling-simulator-testing.vercel.app/)** 
 | **Particle energy**               | Log slider and input, 0.05–10 eV (default 0.72 eV).                                                                                                                   |
 | **Speed**                         | Solver steps per frame (Normal to 7×). The time step itself never changes, so accuracy is the same at every speed.                                                     |
 | **Zoom In / Zoom Out / Recenter** | Change the visible x-range only; the physics is untouched.                                                                                                             |
+| **Auto zoom**                     | Off by default. When on, the view refits to the barrier whenever you change its width, height or the energy. When off, your zoom and the vertical scale stay put.      |
 | **Menu**                          | Barrier type (single, double, step, delta-like, free particle), width, energy, packet spread σ (0.5–3 nm) and speed.                                                   |
 | **Run / Pause**  | Run the evolution, or freeze it as a snapshot. Also holds the **Show layers** toggles (incident, reflected, transmitted, \|ψ\|²) and the **continuous source** switch. |
 | **RESET**                         | Restart from a fresh packet using the current settings.                                                                                                                |

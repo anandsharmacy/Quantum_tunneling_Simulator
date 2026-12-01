@@ -9,10 +9,10 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="css/tailwind.css" />
-    <link rel="stylesheet" href="css/components.css?v=20261128-ui2" />
+    <link rel="stylesheet" href="css/components.css?v=20261201-az3" />
     <script type="module" src="js/theme-toggle.js?v=20261128-ui2" defer></script>
     <script type="module" src="js/mode-toggle.js?v=20261128-ui2" defer></script>
-    <script type="module" src="js/utils/ui.js?v=20261128-ui2" defer></script>
+    <script type="module" src="js/utils/ui.js?v=20261201-az4" defer></script>
   </head>
 
   <body>
@@ -77,6 +77,22 @@
                     <svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg>
                   </span>
                   <span class="icon-cap">Zoom out</span>
+                </button>
+                <button
+                  class="icon-btn"
+                  id="btn-auto-zoom"
+                  type="button"
+                  aria-pressed="false"
+                  title="Automatically fit the view to the barrier when you change it"
+                >
+                  <span class="icon-circle" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <circle cx="10.5" cy="10.5" r="6" />
+                      <path d="M15 15l5 5" />
+                      <path class="icon-off-slash" d="M4 4l16 16" />
+                    </svg>
+                  </span>
+                  <span class="icon-cap">Auto zoom: Off</span>
                 </button>
                 <button class="chip-btn" id="btn-zoom-reset" type="button">
                   Recentre

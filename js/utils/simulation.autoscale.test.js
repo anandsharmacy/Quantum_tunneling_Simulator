@@ -4,15 +4,21 @@ import {
   buildCN,
   buildGrid,
   buildV,
+  draw,
   getViewportBounds,
+  initCanvas,
   initPsi,
+  isAutoZoomEnabled,
   recenter,
+  resize,
+  setAutoZoomEnabled,
   setBarrierPotential,
   setBarrierWidthNm,
   setParticleEnergyEv,
   zoomIn,
   zoomOut,
 } from "./simulation.js";
+import { loadScenario } from "./test-helpers.js";
 
 function createElement(overrides = {}) {
   return {
@@ -50,11 +56,25 @@ describe("smart barrier auto-scaling", () => {
     buildV();
     buildCN();
     initPsi();
+    setAutoZoomEnabled(true); // these tests exercise auto zoom; it is off by default
     recenter();
   });
 
   afterEach(() => {
+    setAutoZoomEnabled(false);
     globalThis.document = originalDocument;
+  });
+
+  it("leaves the view alone while auto zoom is off and refits when turned on", () => {
+    setAutoZoomEnabled(false);
+    recenter();
+    setBarrierWidthNm(0.1);
+    setParticleEnergyEv(0.5);
+    setBarrierPotential(2.0);
+    expect(getViewportBounds().range).toBeCloseTo(320, 6);
+
+    setAutoZoomEnabled(true);
+    expect(getViewportBounds().range).toBeCloseTo(270, 6);
   });
 
   // Narrow barriers zoom in only as far as keeps the packet start in view:
@@ -104,5 +124,61 @@ describe("smart barrier auto-scaling", () => {
     expect(viewport.min).toBeGreaterThanOrEqual(-160);
     expect(viewport.max).toBeLessThanOrEqual(160);
     expect(viewport.range).toBeLessThanOrEqual(320);
+  });
+});
+
+describe("auto zoom off freezes the vertical scale", () => {
+  const original = { document: globalThis.document, window: globalThis.window };
+  afterEach(() => {
+    setAutoZoomEnabled(false);
+    Object.assign(globalThis, original);
+  });
+
+  it("lets barrier-height changes show on screen", () => {
+    loadScenario();
+    // Recording 2D context: remembers where the "V₀ = …" label is drawn.
+    let labelY = null;
+    const ctx = new Proxy(
+      {},
+      {
+        get: (t, k) =>
+          k === "fillText"
+            ? (text, x, y) => {
+                if (String(text).startsWith("V₀")) labelY = y;
+              }
+            : k === "measureText"
+              ? () => ({ width: 40 })
+              : (t[k] ??= () => {}),
+        set: (t, k, v) => ((t[k] = v), true),
+      },
+    );
+    const canvas = {
+      getContext: () => ctx,
+      parentElement: {
+        getBoundingClientRect: () => ({ width: 800, height: 400 }),
+      },
+    };
+    globalThis.window = { devicePixelRatio: 1, addEventListener() {} };
+    const getEl = globalThis.document.getElementById;
+    globalThis.document.getElementById = (id) =>
+      id === "simCanvas" ? canvas : getEl(id);
+    initCanvas();
+    resize();
+
+    // Auto zoom starts off: the very first frame must already fix the scale.
+    expect(isAutoZoomEnabled()).toBe(false);
+    draw();
+    const off1 = labelY;
+    setBarrierPotential(0.5);
+    draw();
+    expect(labelY).toBeGreaterThan(off1 + 20); // off: half-height barrier sits lower
+
+    setAutoZoomEnabled(true);
+    setBarrierPotential(1);
+    draw();
+    const on1 = labelY;
+    setBarrierPotential(0.5);
+    draw();
+    expect(labelY).toBeCloseTo(on1, 6); // on: barrier rescaled to the same height
   });
 });

@@ -7,6 +7,7 @@ import {
   getViewportBounds,
   getWaveNorm,
   NM_PER_UNIT,
+  setAutoZoomEnabled,
   setBarrierWidthNm,
   setParticleEnergyEv,
   sigma,
@@ -18,6 +19,7 @@ import { loadScenario, run } from './test-helpers.js';
 const originalDocument = globalThis.document;
 
 afterEach(() => {
+  setAutoZoomEnabled(false); // back to the default
   globalThis.document = originalDocument;
 });
 
@@ -25,6 +27,7 @@ describe('electron units', () => {
   it('round-trips barrier width in nm and stores sim units', () => {
     loadScenario();
     expect(getBarrierWidthNm()).toBeCloseTo(0.8, 9);
+    setAutoZoomEnabled(true); // off by default
     expect(setBarrierWidthNm(1)).toBeCloseTo(1, 9);
     // autoZoom works in sim units
     expect(getViewportBounds().range).toBeCloseTo((1 / NM_PER_UNIT) * 80, 6);
@@ -112,6 +115,7 @@ describe('scattering readout', () => {
   });
 
   it('keeps the packet start in view after parameter changes', () => {
+    setAutoZoomEnabled(true); // off by default
     loadScenario(); // setters auto-zoom on the 0.8 nm barrier
     expect(getViewportBounds().min).toBeLessThanOrEqual(x0_ - 3 * sigma); // was -115.9
   });

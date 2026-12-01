@@ -435,6 +435,7 @@ No user authentication. The Gemini API key is a server-side environment variable
 | Height (potential) V₀ | `#btn-open-height` | Right controls | Edit barrier potential V₀ | None | Red quick-param | Lighter red | Opens `window.prompt()` dialog | None | Updates V₀, rebuilds grid, shows toast | User cancels → no change | None |
 | Zoom In | `#btn-zoom-in` | Right controls | Zoom in on canvas viewport | None | Gray `.rbtn.rbtn-sm` | Darker gray | Shrinks view range by 12.5% each side | None | Canvas re-renders zoomed | Does nothing if range < 20 | None |
 | Zoom Out | `#btn-zoom-out` | Right controls | Zoom out canvas viewport | None | Gray `.rbtn.rbtn-sm` | Darker gray | Expands view range by 16.6% each side | None | Canvas re-renders | Clamps to domain bounds [−160, 160] | None |
+| Auto zoom | `#btn-auto-zoom` | Canvas toolbar, between Zoom Out and Recenter | Toggle automatic viewport fitting | Magnifier; slash when off | Round `.icon-btn`, caption "Auto zoom: On/Off" | Lighter circle | Calls `setAutoZoomEnabled()`; sets `aria-pressed` | None | On: refits the view now and after width/height/energy changes. Off (default): x-view and vertical scale stay fixed | — | None |
 | Recenter | `#btn-zoom-reset` | Right controls | Reset viewport to full domain | None | Gray `.rbtn.rbtn-sm` | Darker gray | Resets `view_x_min/max` to ±160 | None | Full domain shown | — | None |
 | Menu | `#btn-open-width` | Right controls | Open Barrier Width & Type modal | None | Red `.rbtn` | Lighter red | Adds `.open` to `#m-width` backdrop | None | Modal appears | — | None |
 | RESET | `#btn-reset` | Right controls | Full simulation reset | None | Gray `.rbtn` | Darker gray | Calls `resetSim()`, rebuilds grid, reinitialises ψ | None | Simulation restarts from t=0 | — | None |
@@ -491,7 +492,7 @@ These are not a traditional form — they update state immediately on input with
 | Width (number input) | `#i-bw-main` | `<input type="number">` | 0.1–60 nm | 20.0 | Clamped on `change`/`blur` |
 | Width (range slider) | `#r-bw-main` | `<input type="range">` | 0.1–60 | 20.0 | Direct binding |
 
-On change: calls `setBarrierWidthNm()` → rebuilds V(x), CN matrices, auto-zooms viewport.
+On change: calls `setBarrierWidthNm()` → rebuilds V(x), CN matrices, and auto-zooms the viewport if Auto zoom is on.
 
 **Particle Energy Slider Panel**
 

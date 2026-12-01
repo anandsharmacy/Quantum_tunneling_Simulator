@@ -9,6 +9,8 @@ import {
   zoomIn,
   zoomOut,
   recenter,
+  isAutoZoomEnabled,
+  setAutoZoomEnabled,
   applyWidth,
   applyMode,
   resetSim,
@@ -26,7 +28,7 @@ import {
   setRunning,
   ENERGY_MIN_EV as ENERGY_MIN,
   ENERGY_MAX_EV as ENERGY_MAX,
-} from "./simulation.js?v=20261128-ui2";
+} from "./simulation.js?v=20261201-az4";
 
 // Helper to display the height change toast (moved from original main.js)
 function showHeightToast(delta) {
@@ -316,6 +318,15 @@ function initQuickParameterControls() {
   document.getElementById("btn-zoom-in").addEventListener("click", zoomIn);
   document.getElementById("btn-zoom-out").addEventListener("click", zoomOut);
   document.getElementById("btn-zoom-reset").addEventListener("click", recenter);
+  const autoZoomBtn = document.getElementById("btn-auto-zoom");
+  autoZoomBtn?.addEventListener("click", () => {
+    const on = setAutoZoomEnabled(!isAutoZoomEnabled());
+    autoZoomBtn.setAttribute("aria-pressed", String(on));
+    // Only the caption: replacing the button's text would remove the icon.
+    autoZoomBtn.querySelector(".icon-cap").textContent = on
+      ? "Auto zoom: On"
+      : "Auto zoom: Off";
+  });
   document.getElementById("btn-fullscreen").addEventListener("click", () => {
     if (document.fullscreenElement) document.exitFullscreen();
     else document.getElementById("sim-card").requestFullscreen?.();

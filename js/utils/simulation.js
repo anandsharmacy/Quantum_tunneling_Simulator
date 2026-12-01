@@ -584,11 +584,22 @@ export function draw() {
   if (maxAmp < 0.001) maxAmp = 0.25;
   let ymax = Math.ceil(maxAmp * 10) / 10 + 0.02;
   ymax = Math.max(ymax, 0.1);
+  // Auto zoom off: keep the vertical scales of the last auto-scaled frame (or
+  // the first frame, since auto zoom starts off), so height/energy changes
+  // show up instead of being rescaled away.
+  let vScale = maxV;
+  if (autoZoomEnabled || !lockedScale) lockedScale = { ymax, vScale };
+  if (!autoZoomEnabled) {
+    ymax = lockedScale.ymax;
+    vScale = lockedScale.vScale ||= vScale; // a barrier added later still gets a scale
+  }
   const ymin = -ymax;
   const toX = (xi) => 58 + ((xi - view_x_min) / (view_x_max - view_x_min)) * PW;
-  const toY = (v) => 18 + PH - ((v - ymin) / (ymax - ymin)) * PH;
+  // Clamped to the plot so a frozen scale never draws outside the frame.
+  const toY = (v) =>
+    Math.min(18 + PH, Math.max(18, 18 + PH - ((v - ymin) / (ymax - ymin)) * PH));
   // V(x) is drawn so its peak sits at 80% of the wave axis, labelled in eV.
-  const toYV = (v) => toY(maxV > 0 ? (v / maxV) * 0.8 * ymax : 0);
+  const toYV = (v) => toY(vScale > 0 ? (v / vScale) * 0.8 * ymax : 0);
 
   // x-axis ticks in nm: 10 nm, or the largest of 5/2/1 nm that still gives
   // at least 4 ticks when zoomed in.
@@ -978,7 +989,23 @@ export function setContinuousSourceActive(value) {
   return continuousSourceActive;
 }
 
+let autoZoomEnabled = false; // off by default: the view stays where the user put it
+let lockedScale = null; // { ymax, vScale } frozen while auto zoom is off
+
+export function isAutoZoomEnabled() {
+  return autoZoomEnabled;
+}
+
+// Turning auto zoom back on refits the view straight away.
+export function setAutoZoomEnabled(on) {
+  autoZoomEnabled = Boolean(on);
+  autoZoomBarrier();
+  return autoZoomEnabled;
+}
+
 export function autoZoomBarrier() {
+  // Off: barrier, height and energy changes leave the user's view alone.
+  if (!autoZoomEnabled) return;
   // Fit the barrier, but never so tightly that the packet's start (where
   // the single packet and every train packet begin) leaves the view.
   const packetReach = 2 * (Math.abs(getDefaultPacketCenter()) + 3 * sigma);
