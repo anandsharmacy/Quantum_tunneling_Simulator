@@ -32,7 +32,7 @@ A browser-based solver for the 1D time-dependent Schrödinger equation (Crank–
 | 🎯 **Honest T / R readouts** | Transmission and reflection are measured relative to the barrier, so the incoming packet never counts as "reflected". With the defaults the result is within 1% of the exact quantum-mechanical value, and within 2.5% across the whole 0.05–10 eV range. |
 | 🔁 **Continuous source**     | Fires a steady train of identical wavepackets and reports T/R averaged over the packet train.                                                                                                                        |
 | 🧮 **Numerical Mode**        | Exact transmission, below and above the barrier, for electrons, protons, neutrons and alpha particles, with the high/wide-barrier approximation for comparison and ready-made presets.                 |
-| 🤖 **Explain with AI**       | Optional Gemini-powered explanation of a Numerical Mode result. The numbers themselves are always computed in your browser.                                                                            |
+| 📝 **Step-by-step working**  | Every Numerical Mode result comes with its full working: each formula with your numbers substituted. Everything runs in your browser; no API key or server needed.                                     |
 | 🌗 **Light / dark theme**    | Toggle in the header; your choice is remembered.                                                                                                                                                       |
 
 ---
@@ -133,7 +133,7 @@ $$T = \frac{1}{1 + \dfrac{U_0^2 \sin^2(k_2 L)}{4E(E - U_0)}}, \quad k_2^2 = \fra
 
 </details>
 
-**🤖 Explain with AI:** after **Calculate**, this sends the computed numbers (never your key) to a serverless function, [`api/explain.js`](api/explain.js). That function asks Google Gemini for a short plain-language interpretation: summary, regime, meaning and a practical note. See **Deploying** below for setup.
+**📝 Step-by-step working:** after **Calculate**, the panel below the results lists each step with your numbers substituted (SI inputs → E/U₀ → β → γ → T → R → δ → λ, or the over-barrier formulas when E ≥ U₀), ending with a plain-language interpretation such as "about 1 in 4.9 × 10⁵ particles gets through". It is computed locally; nothing is sent anywhere.
 
 ---
 
@@ -231,9 +231,6 @@ python3 -m http.server 8000      # any static server works
 
 Then open **http://localhost:8000** (simulator) or **http://localhost:8000/numerical-mode.html**.
 
-> [!NOTE]
-> A static server can't run the `/api/explain` serverless function, so **Explain with AI** only works when deployed (or under `vercel dev`). Everything else works offline.
-
 <details>
 <summary><b>🛠️ Developer commands</b></summary>
 
@@ -261,11 +258,10 @@ The tests drive the real engine headlessly, with no browser and no mocks; see [`
 ├── js/
 │   ├── utils/simulation.js    # Physics engine: grid, CN solver, absorber, T/R, packet train, drawing
 │   ├── utils/ui.js            # Event wiring, sliders, modals
-│   ├── numerical-mode.js      # Analytic calculator + "Explain with AI" client
+│   ├── numerical-mode.js      # Analytic calculator + step-by-step working
 │   ├── mode-toggle.js         # Simulator ⇄ Numerical switch
 │   ├── theme-toggle.js        # Light / dark theme (persisted)
 │   └── utils/*.test.js        # Vitest suites
-├── api/explain.js             # Vercel serverless function → Google Gemini
 └── docs/                      # Engine docs, design reference, screenshots, plans
 ```
 
@@ -275,13 +271,7 @@ The tests drive the real engine headlessly, with no browser and no mocks; see [`
 
 ## ☁️ Deploying (Vercel)
 
-1. Import the repo into [Vercel](https://vercel.com/). No build settings are needed; it's static, plus the `api/` function.
-2. To enable **Explain with AI**, add these environment variables:
-
-| Variable         | Required | Default            | Purpose                                                                    |
-| ---------------- | :------: | ------------------ | -------------------------------------------------------------------------- |
-| `GEMINI_API_KEY` |    ✅    | —                  | Google Gemini API key. It stays server-side and never reaches the browser. |
-| `GEMINI_MODEL`   |          | `gemini-2.0-flash` | Gemini model to use.                                                       |
+Import the repo into [Vercel](https://vercel.com/). No build settings, environment variables or API keys are needed; the site is fully static.
 
 ---
 
@@ -312,13 +302,6 @@ Only with the continuous source switched on. Each packet carries probability 1, 
 <summary><b>Why does T/R show "—"?</b></summary>
 
 It's undefined at that moment: there's no barrier (free particle), or the continuous source hasn't yet had half a packet finish scattering.
-
-</details>
-
-<details>
-<summary><b>"Explain with AI" does nothing locally. Why?</b></summary>
-
-The explanation comes from a serverless function (`/api/explain`), which a plain static server can't run. Deploy to Vercel with `GEMINI_API_KEY` set, or run `vercel dev`.
 
 </details>
 

@@ -10,10 +10,10 @@
     />
     <link rel="stylesheet" href="css/tailwind.css" />
     <link rel="stylesheet" href="css/components.css?v=20261128-ui2" />
-    <link rel="stylesheet" href="css/numerical-mode.css" />
+    <link rel="stylesheet" href="css/numerical-mode.css?v=20261211" />
     <script type="module" src="js/theme-toggle.js?v=20260316" defer></script>
     <script type="module" src="js/mode-toggle.js?v=20260316" defer></script>
-    <script type="module" src="js/numerical-mode.js?v=20261128" defer></script>
+    <script type="module" src="js/numerical-mode.js?v=20261211" defer></script>
   </head>
 
   <body>
@@ -117,9 +117,6 @@
 
             <div class="form-actions">
               <button id="btn-calc" class="rbtn">Calculate</button>
-              <button id="btn-explain" class="rbtn gray" disabled>
-                Explain with AI
-              </button>
               <button id="btn-reset" class="rbtn gray">Reset</button>
             </div>
 
@@ -179,19 +176,20 @@
               </div>
             </div>
 
-            <section class="ai-analysis">
-              <div class="ai-analysis-head">
-                <h4>AI-generated analysis</h4>
+            <details id="working-panel" class="working-panel" open>
+              <summary>
+                <h4>Step-by-step working</h4>
                 <p>
-                  Uses Gemini to interpret the deterministic tunneling results.
+                  Each formula with your numbers substituted, computed in your
+                  browser.
                 </p>
-              </div>
-              <div id="ai-explanation" class="ai-explanation is-empty">
-                <div class="ai-explanation-status">
-                  Calculate first, then use Explain with AI.
+              </summary>
+              <div id="working-steps" class="working">
+                <div class="working-status">
+                  Calculate to see each step with your numbers.
                 </div>
               </div>
-            </section>
+            </details>
 
             <section class="notes">
               <h4>Formulae used</h4>

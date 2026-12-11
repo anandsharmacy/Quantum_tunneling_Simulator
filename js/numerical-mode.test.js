@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildExplainPayload,
+  buildWorking,
   computeResults,
   formatProbability,
   formatRatio,
@@ -74,11 +74,34 @@ describe("display and payload", () => {
     expect(formatRatio(1e-6)).toBe("1.000 × 10⁻⁶");
     expect(formatRatio(0.25)).toBe("0.25");
   });
+});
 
-  it("sends the AI the unrounded transmission", () => {
+describe("step-by-step working", () => {
+  const text = (rows) => rows.map(([label, copy]) => `${label}: ${copy}`);
+
+  it("shows the tunneling steps with the displayed T", () => {
     const r = calc("electron", 30, "eV", 40, "eV", 1, "nm");
-    const p = buildExplainPayload({}, r);
-    expect(relErr(p.T, 2.542249e-14)).toBeLessThan(1e-5);
+    const rows = text(buildWorking(r));
+    expect(rows.find((x) => x.startsWith("5. Transmission"))).toContain(
+      formatProbability(r.T, r.log10T),
+    );
+    expect(rows.some((x) => x.includes("β = √(2m(U₀ − E))"))).toBe(true);
+    expect(rows.some((x) => x.includes("δ = 1 / β"))).toBe(true);
+    expect(rows.at(-1)).toMatch(/1 in 3\.93\d × 10¹³/);
+  });
+
+  it("uses the over-barrier formula when E > U₀", () => {
+    const rows = text(
+      buildWorking(calc("electron", 5, "eV", 4, "eV", 0.5, "nm")),
+    );
+    expect(rows.some((x) => x.includes("k₂L"))).toBe(true);
+    expect(rows.some((x) => x.includes("β ="))).toBe(false);
+  });
+
+  it("falls back to an order of magnitude when 1/T overflows", () => {
+    const r = calc("electron", 1, "eV", 10, "eV", 50, "nm");
+    expect(r.T).toBe(0);
+    expect(buildWorking(r).at(-1)[1]).toMatch(/1 in 10[⁰¹²³⁴⁵⁶⁷⁸⁹]+ incident/);
   });
 });
 

@@ -217,3 +217,7 @@ All findings were fixed in `js/numerical-mode.js`, `numerical-mode.html` and `ap
 | e⁻, 1 eV, 10 eV, 30 nm, T | `0`                             | `4.624 × 10⁻⁴⁰¹`                       |
 | e⁻, 0.5 MeV, λ            | `1.734 × 10^-12` m              | `1421` fm, plus a relativistic warning |
 | e⁻, 2 eV, 1 eV, 1 nm, T   | `–`                             | `9.049 × 10⁻¹`                         |
+
+### 6. Follow-up (2026-12-11): AI explanation removed
+
+"Explain with AI" and `api/explain.js` were removed, so numerical mode now needs no API key or server. A step-by-step working panel, built in the browser by `buildWorking()`, replaces the AI panel. NM-02 and the AI part of NM-08 are now moot, since no payload is sent anywhere. `computeResults()` is unchanged: it gives bit-identical outputs to the 2026-11-28 version over 1,400 input combinations.

@@ -41,11 +41,6 @@ const PRESETS = {
   },
 };
 
-const EXPLAIN_ENDPOINT = "/api/explain";
-
-let lastExplainPayload = null;
-let explainRequestToken = 0;
-
 function loadComponents() {
   const headerEl = document.getElementById("header-container");
   const footerEl = document.getElementById("footer-container");
@@ -180,14 +175,6 @@ function getFormSnapshot() {
   };
 }
 
-function setExplainButtonState({ disabled = true, loading = false } = {}) {
-  const button = document.getElementById("btn-explain");
-  if (!button) return;
-
-  button.disabled = disabled;
-  button.textContent = loading ? "Thinking…" : "Explain with AI";
-}
-
 function escapeHtml(value) {
   return String(value)
     .replace(/&/g, "&amp;")
@@ -197,128 +184,80 @@ function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
-function renderExplanationState(state) {
-  const panel = document.getElementById("ai-explanation");
+// Step-by-step working with the user's numbers substituted (SI units). Pure, no network.
+function buildWorking(result) {
+  const { inputs, T, R, log10T, ratio, beta, betaL, gamma, delta, lambda } =
+    result;
+  const { mass, E_J, U0_J, L_m } = inputs;
+  const s = formatSci;
+  const Tstr = formatProbability(T, log10T);
+  const rows = [
+    [
+      "1. Inputs in SI units",
+      `m = ${s(mass)} kg, E = ${s(E_J)} J, U₀ = ${s(U0_J)} J, L = ${s(L_m)} m`,
+    ],
+    ["2. Energy ratio", `r = E / U₀ = ${formatRatio(ratio)}`],
+  ];
+
+  if (E_J < U0_J) {
+    rows.push(
+      [
+        "3. Decay constant",
+        `β = √(2m(U₀ − E)) / ℏ = ${s(beta)} m⁻¹, so βL = ${formatNumber(betaL)}`,
+      ],
+      [
+        "4. Gamma parameter",
+        `γ = κ/k − k/κ = |1 − 2r| / √(r(1 − r)) = ${formatNumber(gamma)}`,
+      ],
+      ["5. Transmission", `T = 1 / [1 + sinh²(βL) / (4r(1 − r))] = ${Tstr}`],
+      ["6. Reflection", `R = 1 − T = ${s(R)}`],
+      ["7. Penetration depth", `δ = 1 / β = ${s(delta)} m`],
+    );
+  } else if (E_J > U0_J) {
+    rows.push(
+      [
+        "3. Wave number over the barrier",
+        `k₂L = √(2m(E − U₀)) · L / ℏ = ${formatNumber(result.k2L)}`,
+      ],
+      [
+        "4. Transmission",
+        `T = 1 / [1 + U₀² sin²(k₂L) / (4E(E − U₀))] = ${Tstr}`,
+      ],
+      ["5. Reflection", `R = 1 − T = ${s(R)}`],
+    );
+  } else {
+    rows.push(
+      ["3. Transmission (E = U₀)", `T = 1 / (1 + mU₀L² / 2ℏ²) = ${Tstr}`],
+      ["4. Reflection", `R = 1 − T = ${s(R)}`],
+    );
+  }
+
+  rows.push([
+    `${rows.length + 1}. de Broglie wavelength`,
+    `λ = hc / √(E² + 2E·mc²) = ${s(lambda)} m`,
+  ]);
+
+  // 1/T overflows for very small T; fall back to the order of magnitude.
+  const inv = 1 / T;
+  const odds =
+    T >= 0.01
+      ? `about ${formatNumber(100 * T)}% of incident particles get through`
+      : `about 1 in ${Number.isFinite(inv) ? s(inv) : `10${sup(Math.round(-log10T))}`} incident particles gets through`;
+  rows.push(["Interpretation", `${result.regime}: ${odds}.`]);
+  return rows;
+}
+
+function renderWorking(rows) {
+  const panel = document.getElementById("working-steps");
   if (!panel) return;
-
-  panel.classList.remove("is-empty", "is-loading", "is-error");
-
-  if (state.type === "loading") {
-    panel.classList.add("is-loading");
-    panel.innerHTML = `<div class="ai-explanation-status">${escapeHtml(state.message)}</div>`;
-    return;
-  }
-
-  if (state.type === "error") {
-    panel.classList.add("is-error");
-    panel.innerHTML = `<div class="ai-explanation-status">${escapeHtml(state.message)}</div>`;
-    return;
-  }
-
-  if (state.type === "ready") {
-    panel.classList.add("is-empty");
-    panel.innerHTML = `<div class="ai-explanation-status">${escapeHtml(state.message)}</div>`;
-    return;
-  }
-
-  const sections = [
-    ["Summary", state.summary],
-    ["Regime", state.regime],
-    ["Interpretation", state.interpretation],
-    ["Practical note", state.practicalNote],
-  ].filter(([, value]) => value);
-
-  panel.innerHTML = sections
-    .map(
-      ([label, copy]) =>
-        `<div class="ai-explanation-section"><div class="ai-explanation-label">${escapeHtml(label)}</div><div class="ai-explanation-copy">${escapeHtml(copy)}</div></div>`,
-    )
-    .join("");
-}
-
-function buildExplainPayload(snapshot, result) {
-  const energyLabel = `${snapshot.energyValue} ${snapshot.energyUnit}`.trim();
-  const barrierHeightLabel =
-    `${snapshot.barrierHeightValue} ${snapshot.barrierHeightUnit}`.trim();
-  const barrierWidthLabel =
-    `${snapshot.barrierWidthValue} ${snapshot.barrierWidthUnit}`.trim();
-
-  return {
-    particleType: snapshot.particleType,
-    energyLabel,
-    barrierHeightLabel,
-    barrierWidthLabel,
-    // Raw values: rounding to fixed decimals sent T = 0 for small transmissions.
-    // NaN (β, γ, δ over the barrier) serialises to null.
-    T: result.T,
-    log10T: result.log10T,
-    R: result.R,
-    ratio: result.ratio,
-    gamma: result.gamma,
-    delta: result.delta,
-    lambda: result.lambda,
-    betaL: result.betaL,
-    regime: result.regime,
-    messages: result.messages,
-  };
-}
-
-async function requestExplanation() {
-  if (!lastExplainPayload) {
-    renderExplanationState({
-      type: "error",
-      message:
-        "Calculate a valid tunneling case before requesting AI analysis.",
-    });
-    setExplainButtonState({ disabled: true, loading: false });
-    return;
-  }
-
-  explainRequestToken += 1;
-  const requestToken = explainRequestToken;
-
-  renderExplanationState({
-    type: "loading",
-    message: "Gemini is interpreting the tunneling result…",
-  });
-  setExplainButtonState({ disabled: true, loading: true });
-
-  try {
-    const response = await fetch(EXPLAIN_ENDPOINT, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(lastExplainPayload),
-    });
-
-    const data = await response.json().catch(() => ({}));
-    if (requestToken !== explainRequestToken) return;
-
-    if (!response.ok) {
-      throw new Error(data.error || "Unable to fetch AI analysis.");
-    }
-
-    const explanation = data.explanation || {};
-    renderExplanationState({
-      type: "success",
-      summary: explanation.summary || "",
-      regime: explanation.regime || "",
-      interpretation: explanation.interpretation || "",
-      practicalNote: explanation.practicalNote || "",
-    });
-  } catch (error) {
-    if (requestToken !== explainRequestToken) return;
-    renderExplanationState({
-      type: "error",
-      message:
-        error instanceof Error ? error.message : "Unable to fetch AI analysis.",
-    });
-  } finally {
-    if (requestToken === explainRequestToken) {
-      setExplainButtonState({ disabled: !lastExplainPayload, loading: false });
-    }
-  }
+  panel.innerHTML = rows
+    ? rows
+        .map(
+          ([label, text]) =>
+            `<div class="working-row"><div class="working-label">${escapeHtml(label)}</div><div class="working-copy">${escapeHtml(text)}</div></div>`,
+        )
+        .join("")
+    : `<div class="working-status">Calculate to see each step with your numbers.</div>`;
 }
 
 function computeResults({
@@ -421,6 +360,8 @@ function computeResults({
       gamma: NaN,
       delta: NaN,
       lambda,
+      k2L,
+      inputs: { mass, E_J, U0_J, L_m },
       regime: "Over-barrier transmission (E ≥ U₀)",
     };
   }
@@ -464,6 +405,7 @@ function computeResults({
     gamma,
     delta: 1 / beta,
     lambda,
+    inputs: { mass, E_J, U0_J, L_m },
     regime:
       betaL >= 3
         ? "High/wide barrier tunneling (βL ≥ 3), exact formula"
@@ -548,13 +490,7 @@ function resetForm() {
     msgEl.textContent = "";
   }
 
-  lastExplainPayload = null;
-  explainRequestToken += 1;
-  setExplainButtonState({ disabled: true, loading: false });
-  renderExplanationState({
-    type: "ready",
-    message: "Calculate first, then use Explain with AI.",
-  });
+  renderWorking(null);
 
   RESULT_IDS.forEach((id) => {
     const el = document.getElementById(id);
@@ -574,7 +510,6 @@ function initDefaults() {
 
 function initEvents() {
   const calcBtn = document.getElementById("btn-calc");
-  const explainBtn = document.getElementById("btn-explain");
   const resetBtn = document.getElementById("btn-reset");
 
   if (calcBtn) {
@@ -584,30 +519,7 @@ function initEvents() {
       const result = computeResults(snapshot);
 
       renderResults(result, snapshot.barrierWidthUnit);
-
-      if (result.ok && Number.isFinite(result.T)) {
-        lastExplainPayload = buildExplainPayload(snapshot, result);
-        setExplainButtonState({ disabled: false, loading: false });
-        renderExplanationState({
-          type: "ready",
-          message:
-            "Deterministic results are ready. Use Explain with AI for a Gemini interpretation.",
-        });
-      } else {
-        lastExplainPayload = null;
-        setExplainButtonState({ disabled: true, loading: false });
-        renderExplanationState({
-          type: "ready",
-          message: "AI analysis is available after a valid calculation.",
-        });
-      }
-    });
-  }
-
-  if (explainBtn) {
-    explainBtn.addEventListener("click", async (e) => {
-      e.preventDefault();
-      await requestExplanation();
+      renderWorking(result.ok ? buildWorking(result) : null);
     });
   }
 
@@ -639,7 +551,7 @@ if (typeof document !== "undefined") {
 }
 
 export {
-  buildExplainPayload,
+  buildWorking,
   computeResults,
   formatProbability,
   formatRatio,

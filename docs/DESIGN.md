@@ -12,7 +12,7 @@
 **Quantum Tunneling Effect Simulator**
 
 ### Purpose
-An interactive, browser-based physics simulator that visualises quantum mechanical tunneling — the phenomenon where a particle passes through a classically forbidden potential energy barrier. The simulator solves the Time-Dependent Schrödinger Equation (TDSE) numerically via the Crank–Nicolson implicit scheme and renders the wavefunction in real time on an HTML5 canvas. A companion Numerical Mode provides an exact/approximate analytic calculator for transmission and reflection probabilities, augmented by Gemini AI-generated explanations.
+An interactive, browser-based physics simulator that visualises quantum mechanical tunneling — the phenomenon where a particle passes through a classically forbidden potential energy barrier. The simulator solves the Time-Dependent Schrödinger Equation (TDSE) numerically via the Crank–Nicolson implicit scheme and renders the wavefunction in real time on an HTML5 canvas. A companion Numerical Mode provides an exact/approximate analytic calculator for transmission and reflection probabilities, with a step-by-step worked solution for every result.
 
 ### Target Users
 - Physics and engineering students (undergraduate / postgraduate)
@@ -23,7 +23,7 @@ An interactive, browser-based physics simulator that visualises quantum mechanic
 ### Main Objectives
 1. Provide a real-time, visually rich simulation of wavepacket evolution through a potential barrier.
 2. Offer exact analytic transmission calculations (tunneling and over-barrier) for multiple particle types.
-3. Integrate AI-generated physical interpretation via Google Gemini.
+3. Show the full step-by-step working of every numerical result, computed locally with no API key.
 4. Support both light and dark themes with full preference persistence.
 5. Run entirely in the browser with zero user installation required.
 
@@ -33,7 +33,7 @@ An interactive, browser-based physics simulator that visualises quantum mechanic
 - **Scattering decomposition**: Incident, reflected, and transmitted wave components via FFT-based directional splitting.
 - **Continuous source mode**: T/R averaged over the packet train.
 - **Numerical Mode calculator**: Supports electron, proton, neutron, alpha particle; energy/length units conversion; exact transmission for E < U₀ and E ≥ U₀, with the high/wide-barrier approximation shown for comparison; relativistic-regime warnings.
-- **AI explanation**: Gemini 2.0 Flash interprets numerical results.
+- **Step-by-step working**: each formula with the user's numbers substituted, plus a plain-language interpretation, generated in the browser.
 - **Quick presets**: Alpha-decay and STM-like tunneling scenarios.
 - **Theme toggle**: Light / dark mode with `localStorage` persistence.
 - **Mode toggle**: One-click navigation between Simulator and Numerical pages.
@@ -49,12 +49,11 @@ An interactive, browser-based physics simulator that visualises quantum mechanic
 | Canvas rendering | HTML5 Canvas 2D API with DPR-aware scaling |
 | Styling | Tailwind CSS (compiled) + custom `styles.css` + `components.css` |
 | Typography | Google Fonts: Inter (UI), Crimson Pro (equations/readouts) |
-| Backend / API | Serverless function (`api/explain.js`) — Vercel-compatible handler |
-| AI | Google Gemini 2.0 Flash (`gemini-2.0-flash`) via REST API |
+| Backend / API | None — fully static, no API keys |
 | Build tools | Tailwind CSS CLI, PostCSS, Autoprefixer |
 | Linting / formatting | ESLint, Prettier |
 | Testing | Vitest with `@fast-check/vitest` (property-based tests) |
-| Hosting | Static file hosting (e.g., Vercel) with serverless function support |
+| Hosting | Static file hosting (e.g., Vercel) |
 
 ---
 
@@ -127,11 +126,9 @@ The layout is a fixed `100vh` flex column (header → body → footer) designed 
 
 ### Loading States
 - Header and footer are fetched asynchronously (`fetch("components/header.html")`); until loaded, the containers are empty but the simulation initialises immediately.
-- The AI explanation panel shows "Gemini is interpreting the tunneling result…" while the API call is in flight.
-- The Explain button text changes to "Thinking…" and is disabled during the request.
+- Numerical Mode is synchronous: results and the step-by-step working appear immediately on Calculate.
 
 ### Error States
-- API failures render an error message inside the `#ai-explanation` panel with an `.is-error` class (red-tinted background).
 - Numerical calculator validation errors render inside `#message-area` with `.error` class.
 - Component fetch failures are logged to the console; the page degrades gracefully (no header/footer but simulation works).
 
@@ -161,8 +158,6 @@ The layout is a fixed `100vh` flex column (header → body → footer) designed 
 │       ├── ui.js               # Event wiring for index.html
 │       ├── simulation.*.test.js # Vitest test suites
 │       └── ...
-├── api/
-│   └── explain.js              # Serverless handler: Gemini AI explanation
 ├── src/
 │   └── styles/
 │       └── tailwind.css        # Tailwind source (input for build)
@@ -181,7 +176,7 @@ The layout is a fixed `100vh` flex column (header → body → footer) designed 
 | Page | File | Description |
 |---|---|---|
 | Simulator | `index.html` | Main simulation page with canvas, left info drawer, right controls panel |
-| Numerical Calculator | `numerical-mode.html` | Analytic tunneling calculator with AI explanation |
+| Numerical Calculator | `numerical-mode.html` | Analytic tunneling calculator with step-by-step working |
 
 ### Routing
 Client-side only. Navigation between pages uses `window.location.href`. The mode toggle in the header reads `window.location.pathname` to determine the active page and navigates accordingly.
@@ -208,18 +203,13 @@ Theme preference is stored in `localStorage` under key `qp-theme-preference`.
 Drawer open state is stored in `localStorage` under key `qt-info-drawer-open`.
 
 ### API Flow
+None. Numerical Mode computes everything in the browser:
 ```
-Numerical Mode Page
-  → user clicks "Explain with AI"
-  → POST /api/explain (JSON payload with T, R, particle params)
-  → api/explain.js validates payload
-  → builds prompt → calls Gemini REST API
-  → parses JSON response → returns { explanation: { summary, regime, interpretation, practicalNote } }
-  → UI renders in #ai-explanation panel
+Calculate → computeResults(snapshot) → renderResults() + renderWorking(buildWorking(result))
 ```
 
 ### Authentication Flow
-No user authentication. The Gemini API key is a server-side environment variable (`GEMINI_API_KEY`) — never exposed to the client.
+No user authentication and no API keys.
 
 ---
 
@@ -260,28 +250,28 @@ No user authentication. The Gemini API key is a server-side environment variable
 
 ### 4.2 Numerical Mode Page (`numerical-mode.html`)
 
-**Purpose**: Analytic calculation of transmission T, reflection R, decay constant β, penetration depth δ, de Broglie wavelength λ (relativistic), and γ parameter for a rectangular barrier, both below (tunneling) and above the barrier top. Optional AI-generated physical interpretation via Gemini.
+**Purpose**: Analytic calculation of transmission T, reflection R, decay constant β, penetration depth δ, de Broglie wavelength λ (relativistic), and γ parameter for a rectangular barrier, both below (tunneling) and above the barrier top, with a step-by-step worked solution.
 
 **Layout regions**:
 - **Inputs section** — particle type, energy (value + unit), barrier height (value + unit), barrier width (value + unit), action buttons, preset buttons.
-- **Results section** — 7 result cards, AI analysis panel, formulae notes.
+- **Results section** — 7 result cards, step-by-step working panel (`<details id="working-panel">`, open by default), formulae notes.
 
 **User interactions**:
 - Select particle type from dropdown.
 - Enter energy, barrier height, barrier width with associated unit dropdowns.
 - Click "Calculate" to run analytic computation.
-- Click "Explain with AI" (enabled only after a valid calculation) to fetch Gemini interpretation.
+- Expand or collapse "Step-by-step working" to see each formula with the numbers substituted.
 - Click "Reset" to clear all inputs and results.
 - Apply a preset ("Alpha decay" or "STM-like tunneling") to pre-fill inputs.
 
-**API calls**: `POST /api/explain` — triggered by "Explain with AI".
+**API calls**: None.
 
 **Validation**:
 - All three numeric inputs must be positive and finite.
 - E ≥ U₀ is computed with the over-barrier formula; β, γ and δ show `–` there.
 - Invalid inputs render error messages in `#message-area`.
 
-**Error handling**: API errors displayed inline in `#ai-explanation` panel. Network errors caught and shown as user-readable messages.
+**Error handling**: Invalid input clears the results and the working panel; messages appear in `#message-area`.
 
 ---
 
@@ -471,9 +461,8 @@ No user authentication. The Gemini API key is a server-side environment variable
 
 | Button | ID | Location | Purpose | Default State | Click Behavior | API | Success | Failure |
 |---|---|---|---|---|---|---|---|---|
-| Calculate | `#btn-calc` | Input section | Run analytic tunneling calculation | Red `.rbtn`, always enabled | Reads form, calls `computeResults()`, renders to result cards | None | Result cards populated; "Explain with AI" enabled | Error message in `#message-area`; AI button stays disabled |
-| Explain with AI | `#btn-explain` | Input section | Fetch Gemini AI interpretation | Gray `.rbtn`, **disabled** until valid calc | Calls `requestExplanation()` → POST `/api/explain` | POST `/api/explain` | AI analysis shown in `#ai-explanation` panel | Error message in `#ai-explanation` panel |
-| Reset | `#btn-reset` | Input section | Clear all inputs and results | Gray `.rbtn`, always enabled | Clears inputs, resets results to `–`, disables AI button, re-applies default preset | None | Form and results cleared | — |
+| Calculate | `#btn-calc` | Input section | Run analytic tunneling calculation | Red `.rbtn`, always enabled | Reads form, calls `computeResults()`, renders to result cards and calls `buildWorking()` | None | Result cards and step-by-step working populated | Error message in `#message-area`; results and working cleared |
+| Reset | `#btn-reset` | Input section | Clear all inputs and results | Gray `.rbtn`, always enabled | Clears inputs, resets results to `–`, clears the working panel, re-applies default preset | None | Form and results cleared | — |
 | Alpha decay preset | `[data-preset="alpha-decay"]` | Preset section | Load alpha decay scenario | Gray `.rbtn` | Calls `applyPreset("alpha-decay")`, fills all inputs | None | Inputs filled; description shown | — |
 | STM-like tunneling preset | `[data-preset="stm"]` | Preset section | Load STM tunneling scenario | Gray `.rbtn` | Calls `applyPreset("stm")`, fills all inputs | None | Inputs filled; description shown | — |
 
@@ -549,14 +538,12 @@ Log slider: `sliderPositionToEnergy()` maps 0–1000 → 0.001–50 eV logarithm
 **Info messages**: Displayed in `#message-area` with `.info` class — the regime and βL value, the high/wide-barrier approximation and its deviation from the exact T (βL ≥ 3), and relativistic or Klein-paradox warnings.
 
 **Submission**: Click "Calculate" button. No server call — pure in-browser computation.
-**Success**: 7 result cards populated with scientific notation values.
-**Failure**: Error messages rendered; AI button remains disabled.
+**Success**: 7 result cards populated with scientific notation values, and the step-by-step working rendered.
+**Failure**: Error messages rendered; results and working cleared.
 
-**AI submission flow**:
-1. User clicks "Explain with AI" (only enabled after a valid Calculate).
-2. `buildExplainPayload()` assembles the request body.
-3. `POST /api/explain` is called.
-4. Response is rendered in `#ai-explanation` panel.
+**Working flow**:
+1. A valid Calculate passes the result to `buildWorking()`, which returns `[label, text]` rows (SI inputs, E/U₀, β, γ, T, R, δ, λ; or k₂L and the over-barrier formulas when E ≥ U₀; then an interpretation).
+2. `renderWorking()` escapes and renders them into `#working-steps`. Invalid input or Reset shows the placeholder instead.
 
 ---
 
@@ -609,95 +596,17 @@ None — footer is a status bar with no navigation links.
 2. Page navigates to `numerical-mode.html`.
 3. Alpha-decay preset is loaded by default.
 4. User adjusts inputs or applies a different preset.
-5. Click "Calculate" — results appear in 7 cards.
-6. Click "Explain with AI" — Gemini is called; "Thinking…" state shown; explanation appears in panel.
+5. Click "Calculate" — results appear in 7 cards and the step-by-step working fills in below them.
 
 ### 9.5 Error Recovery
-- **API failure** (Gemini down): Error message shown in the AI panel; user can retry by clicking "Explain with AI" again.
-- **Invalid input** (non-numeric, out of range): Error in `#message-area`; results cleared; AI disabled.
+- **Invalid input** (non-numeric, out of range): Error in `#message-area`; results and working cleared.
 - **Component load failure** (header/footer fetch 404): Console error; page remains functional without header/footer.
 
 ---
 
 ## 10. Backend Interaction
 
-### 10.1 API Endpoint: `POST /api/explain`
-
-**File**: `api/explain.js` (Vercel-compatible serverless handler)
-
-**Method**: `POST`
-**Content-Type**: `application/json`
-
-**Request body schema**:
-```json
-{
-  "particleType": "string",
-  "energyLabel": "string",
-  "barrierHeightLabel": "string",
-  "barrierWidthLabel": "string",
-  "T": "number",
-  "log10T": "number | null",
-  "R": "number",
-  "ratio": "number",
-  "gamma": "number | null",
-  "delta": "number | null",
-  "lambda": "number",
-  "betaL": "number | null",
-  "regime": "string",
-  "messages": ["string"]
-}
-```
-
-**Response (200)**:
-```json
-{
-  "explanation": {
-    "summary": "string",
-    "regime": "string",
-    "interpretation": "string",
-    "practicalNote": "string"
-  }
-}
-```
-
-**Error responses**:
-
-| Status | Cause |
-|---|---|
-| 400 | Missing/invalid fields in request body |
-| 405 | Non-POST request method |
-| 503 | `GEMINI_API_KEY` not configured on server |
-| 502 | Gemini API unreachable or returned empty response |
-| 500+ | Gemini returned its own error status |
-
-### 10.2 Request Flow
-
-```
-Client (numerical-mode.js)
-  → assembles payload via buildExplainPayload()
-  → fetch("POST /api/explain", JSON.stringify(payload))
-
-Server (api/explain.js)
-  → normalizeBody(req.body)
-  → validatePayload() — checks all required text/number fields
-  → buildPrompt() — constructs Gemini instruction string
-  → fetch Gemini REST API (gemini-2.0-flash)
-  → extractTextFromGemini(data)
-  → normalizeExplanation(text) — JSON.parse, sanitize each field
-  → sendJson(res, 200, { explanation })
-```
-
-### 10.3 Gemini Configuration
-- Model: `gemini-2.0-flash` (overridable via `GEMINI_MODEL` env var)
-- Temperature: `0.2` (low, for deterministic scientific output)
-- Max output tokens: `400`
-- Response MIME type: `application/json`
-
-### 10.4 Security Notes
-- API key is accessed only server-side via `process.env.GEMINI_API_KEY`.
-- All string fields from the request are sanitized with `sanitizeText()` (max 240 chars, whitespace collapsed) before being embedded in the prompt.
-- All numeric fields validated with `isFiniteNumber()`.
-- `escapeHtml()` used when rendering AI content into the DOM.
+None. The site is fully static: every calculation, including the step-by-step working, runs in the browser. There is no serverless function, no API key and no network call besides loading the page's own files and Google Fonts.
 
 ---
 
@@ -734,10 +643,7 @@ None used.
 
 ### Numerical Mode State (numerical-mode.js module scope)
 
-| Variable | Description |
-|---|---|
-| `lastExplainPayload` | Last valid calculation result payload; `null` if no valid calc or after reset |
-| `explainRequestToken` | Incrementing token to cancel stale AI requests |
+None. Each Calculate reads the form and renders from scratch; `computeResults`, `buildWorking` and the formatters are pure functions.
 
 ---
 
@@ -745,27 +651,17 @@ None used.
 
 ### Input Validation
 - All numeric inputs are validated with `Number.isFinite()` and range-clamped before use.
-- String inputs from the API request body pass through `sanitizeText()` which trims, collapses whitespace, and truncates to safe lengths.
-- The `escapeHtml()` function is applied to all AI-generated content before injecting into the DOM, preventing XSS from the AI response.
 
 ### XSS Prevention
-- AI explanation content is HTML-escaped before rendering (`escapeHtml`).
+- Messages and step-by-step working rows are HTML-escaped before rendering (`escapeHtml`).
 - No `innerHTML` is used with user-controlled data except after escaping.
 - Preset descriptions are set via `textContent`, not `innerHTML`.
 
-### CSRF Protection
-- The API endpoint only accepts `POST` requests.
-- No CSRF tokens are implemented — **Assumed Behavior**: a deployment on Vercel with CORS restrictions on the serverless function would mitigate cross-origin requests.
-
-### API Key Protection
-- `GEMINI_API_KEY` is a server-side environment variable, never bundled into client-side JavaScript.
+### CSRF Protection / API Keys
+- Not applicable: there is no backend endpoint and no API key.
 
 ### SQL Injection Prevention
 - No database is used. Not applicable.
-
-### Secure API Communication
-- All API calls use HTTPS in production.
-- The Gemini URL is constructed as a template literal — the API key is appended as a query parameter (Gemini's standard auth mechanism).
 
 ---
 
@@ -811,9 +707,6 @@ The canvas uses a `ResizeObserver` to fill its container at any size, with DPR-a
 - Each frame advances `stepsPerFrame` physics steps (1–7) then redraws.
 - T vs R bar widths animate via `transition: width 0.2s`.
 
-### Loading Animations (AI Panel)
-- No spinner animation currently — the panel text changes to "Gemini is interpreting…" while loading. **(Opportunity: add a CSS spinner via `.is-loading` class.)**
-
 ---
 
 ## 15. Error Handling
@@ -821,12 +714,6 @@ The canvas uses a `ResizeObserver` to fill its container at any size, with DPR-a
 ### Validation Errors
 - **Simulator page**: Numeric inputs are silently clamped on blur. No inline error messages shown.
 - **Numerical Mode**: Errors are collected in a `messages` array and rendered in `#message-area` with `.error` class (red background, red border-left).
-
-### API Failures
-- **Network error**: Caught in the `catch` block; "Unable to reach Gemini right now." rendered in the AI panel with `.is-error` class.
-- **HTTP error**: Error message from `data.error` (or a fallback) shown in the AI panel.
-- **Empty Gemini response**: "Gemini returned an empty response." shown.
-- **Missing API key**: Server returns 503 with "Gemini API key is not configured on the server." — shown to user in AI panel.
 
 ### Component Load Failures
 - If `components/header.html` or `components/footer.html` fetch fails, the error is `console.error`-ed and the `#header-container` / `#footer-container` remain empty. The application continues to function.
@@ -836,14 +723,11 @@ The canvas uses a `ResizeObserver` to fill its container at any size, with DPR-a
 
 ### Empty States
 - Result cards show `–` by default and after a reset.
-- AI panel shows "Calculate first, then use Explain with AI." by default.
+- Working panel shows "Calculate to see each step with your numbers." by default, after Reset and after invalid input.
 - Footer stats show `—` on Numerical Mode page.
 
 ### Offline Behavior
-- No service worker / offline support. The simulation itself is pure client-side and will continue to run after initial load, but the AI feature requires network access.
-
-### Stale Request Handling
-The AI explanation uses a `explainRequestToken` counter. Each new request increments the token; the response handler checks if the token still matches before updating the UI, discarding stale responses from concurrent requests.
+- No service worker / offline support. Both pages are pure client-side and keep working after the initial load.
 
 ---
 
@@ -895,7 +779,6 @@ The AI explanation uses a `explainRequestToken` counter. Each new request increm
 ### UI / UX
 - [ ] Mobile-responsive layout with a simplified control drawer.
 - [ ] Modal open/close animations (fade + scale).
-- [ ] CSS spinner in the AI loading state.
 - [ ] Keyboard shortcuts (Space = start/stop, R = reset, Z = zoom reset).
 - [ ] Shareable URL state (encode parameters in query string).
 - [ ] Print / export current simulation frame as PNG.
@@ -910,9 +793,6 @@ The AI explanation uses a `explainRequestToken` counter. Each new request increm
 - [ ] History of recent calculations.
 
 ### Infrastructure
-- [ ] `GEMINI_API_KEY` validation at startup with a clear deployment error message.
-- [ ] Rate limiting on `/api/explain` to prevent abuse.
-- [ ] Response caching for identical calculation inputs.
 - [ ] Error monitoring (e.g., Sentry integration).
 - [ ] CI/CD pipeline with automated test runs (`vitest --run`) and lint checks.
 - [ ] Progressive Web App (PWA) manifest + service worker for offline use.
@@ -923,10 +803,7 @@ The AI explanation uses a `explainRequestToken` counter. Each new request increm
 
 ### Environment Variables
 
-| Variable | Required | Description |
-|---|---|---|
-| `GEMINI_API_KEY` | Yes (for AI feature) | Google Gemini API key — server-side only |
-| `GEMINI_MODEL` | No | Override Gemini model name (default: `gemini-2.0-flash`) |
+None. The site needs no environment variables or API keys.
 
 ### Build Commands
 
@@ -961,16 +838,12 @@ python3 -m http.server 3000
 npx serve . -p 3000
 ```
 
-> **Note**: The `/api/explain` serverless function requires a Vercel-like environment to run. When serving locally with Python, the AI "Explain with AI" feature will return a network error. Use the Vercel CLI (`vercel dev`) for full local functionality including the API.
-
 ### Deployment
 
 **Assumed Behavior** — The project is structured for Vercel deployment:
 1. Connect the GitHub repository to a Vercel project.
-2. Set the `GEMINI_API_KEY` environment variable in Vercel project settings.
-3. Vercel automatically detects `api/explain.js` as a serverless function.
-4. Static files are served from the root; `api/*` routes are handled as functions.
-5. `npm run build:css` should be run as part of the build step, or the compiled `css/tailwind.css` should be committed to the repository.
+2. Static files are served from the root; no environment variables are needed.
+3. `npm run build:css` should be run as part of the build step, or the compiled `css/tailwind.css` should be committed to the repository.
 
 ### Dependencies
 
@@ -994,7 +867,6 @@ npx serve . -p 3000
 
 | Service | Usage | Fallback behavior |
 |---|---|---|
-| Google Gemini API | AI explanation of tunneling results | Error message shown; core calculator still works |
 | Google Fonts (Inter + Crimson Pro) | Typography | Browser falls back to `sans-serif` / `serif` |
 
 ### Test Files
