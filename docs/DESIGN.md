@@ -259,15 +259,17 @@ No user authentication and no API keys.
 **User interactions**:
 - Select particle type from dropdown.
 - Enter energy, barrier height, barrier width with associated unit dropdowns.
-- Click "Calculate" to run analytic computation.
+- Click "Calculate", or press Enter in any field (the inputs are a `<form id="num-form">`), to run the analytic computation.
+- Editing any field or unit clears the results and working, with "Inputs changed. Press Calculate or Enter to update.", so results never sit next to inputs that did not produce them.
 - Expand or collapse "Step-by-step working" to see each formula with the numbers substituted.
-- Click "Reset" to clear all inputs and results.
-- Apply a preset ("Alpha decay" or "STM-like tunneling") to pre-fill inputs.
+- Click "Reset" to restore the alpha-decay preset and clear the results.
+- Click a preset ("Alpha decay" or "STM-like tunneling") to fill the inputs and calculate.
 
 **API calls**: None.
 
 **Validation**:
-- All three numeric inputs must be positive and finite.
+- The three values are text inputs parsed strictly by `readPositive()`: plain decimals or scientific notation only (`5.5`, `.5`, `1e-3`). Commas, hex, `Infinity`, negatives, 0, overflow and underflow each get one specific message.
+- E and U₀ below the smallest normal double (2.2 × 10⁻³⁰⁸ J) are rejected.
 - E ≥ U₀ is computed with the over-barrier formula; β, γ and δ show `–` there.
 - Invalid inputs render error messages in `#message-area`.
 
@@ -462,9 +464,9 @@ No user authentication and no API keys.
 | Button | ID | Location | Purpose | Default State | Click Behavior | API | Success | Failure |
 |---|---|---|---|---|---|---|---|---|
 | Calculate | `#btn-calc` | Input section | Run analytic tunneling calculation | Red `.rbtn`, always enabled | Reads form, calls `computeResults()`, renders to result cards and calls `buildWorking()` | None | Result cards and step-by-step working populated | Error message in `#message-area`; results and working cleared |
-| Reset | `#btn-reset` | Input section | Clear all inputs and results | Gray `.rbtn`, always enabled | Clears inputs, resets results to `–`, clears the working panel, re-applies default preset | None | Form and results cleared | — |
-| Alpha decay preset | `[data-preset="alpha-decay"]` | Preset section | Load alpha decay scenario | Gray `.rbtn` | Calls `applyPreset("alpha-decay")`, fills all inputs | None | Inputs filled; description shown | — |
-| STM-like tunneling preset | `[data-preset="stm"]` | Preset section | Load STM tunneling scenario | Gray `.rbtn` | Calls `applyPreset("stm")`, fills all inputs | None | Inputs filled; description shown | — |
+| Reset | `#btn-reset` | Input section | Restore defaults | Gray `.rbtn`, always enabled | `applyPreset("alpha-decay")`, then `clearResults()` (cards `–`, working placeholder, unit notes match the selected length unit) | None | Alpha preset filled; results cleared | — |
+| Alpha decay preset | `[data-preset="alpha-decay"]` | Preset section | Load and calculate the alpha decay scenario | Gray `.rbtn` | `applyPreset("alpha-decay")`, then `calculate()` | None | Inputs filled, description shown, results rendered | — |
+| STM-like tunneling preset | `[data-preset="stm"]` | Preset section | Load and calculate the STM scenario | Gray `.rbtn` | `applyPreset("stm")`, then `calculate()` | None | Inputs filled, description shown, results rendered | — |
 
 ---
 
@@ -523,21 +525,21 @@ Log slider: `sliderPositionToEnergy()` maps 0–1000 → 0.001–50 eV logarithm
 | Field | ID | Type | Options / Range | Required | Validation |
 |---|---|---|---|---|---|
 | Particle type | `#particle-type` | select | Electron, Proton, Neutron, Alpha | Yes | Must match known mass |
-| Particle energy E | `#energy-value` | number | > 0 | Yes | Must be positive finite |
+| Particle energy E | `#energy-value` | text | > 0 | Yes | `readPositive()`: plain number, positive, representable |
 | Energy unit | `#energy-unit` | select | eV, keV, MeV, J | Yes | Must be recognised |
-| Barrier height U₀ | `#barrier-height-value` | number | > 0 | Yes | Must be positive finite |
+| Barrier height U₀ | `#barrier-height-value` | text | > 0 | Yes | `readPositive()`: plain number, positive, representable |
 | Barrier height unit | `#barrier-height-unit` | select | eV, keV, MeV, J | Yes | Must be recognised |
-| Barrier width L | `#barrier-width-value` | number | > 0 | Yes | Must be positive finite |
+| Barrier width L | `#barrier-width-value` | text | > 0 | Yes | `readPositive()`: plain number, positive, representable |
 | Barrier width unit | `#barrier-width-unit` | select | fm, pm, nm, Å, m | Yes | Must be recognised |
 
 **Validation rules**:
-- All numeric values must be positive and finite.
+- All numeric values must be plain positive numbers (see `readPositive()`); a comma gets "use a point for decimals".
 - If E ≥ U₀: T and R use the over-barrier formula; β, γ and δ show `–` (no evanescent decay).
 
 **Error messages**: Displayed in `#message-area` div with `.error` class (red background).
-**Info messages**: Displayed in `#message-area` with `.info` class — the regime and βL value, the high/wide-barrier approximation and its deviation from the exact T (βL ≥ 3), and relativistic or Klein-paradox warnings.
+**Info messages**: Displayed in `#message-area` with `.info` class — the regime and βL value, the high/wide-barrier approximation and its deviation from the exact T (βL ≥ 3), relativistic or Klein-paradox warnings, a "very wide barrier" warning with the width-averaged T̄ when k₂L > 10⁹, and a precision note when E and U₀ differ by less than 1 part in 10¹².
 
-**Submission**: Click "Calculate" button. No server call — pure in-browser computation.
+**Submission**: Click "Calculate" or press Enter in a field (form `submit`). No server call — pure in-browser computation.
 **Success**: 7 result cards populated with scientific notation values, and the step-by-step working rendered.
 **Failure**: Error messages rendered; results and working cleared.
 
@@ -595,8 +597,8 @@ None — footer is a status bar with no navigation links.
 1. Toggle the header switch to "Numerical" (or click "Numerical" label).
 2. Page navigates to `numerical-mode.html`.
 3. Alpha-decay preset is loaded by default.
-4. User adjusts inputs or applies a different preset.
-5. Click "Calculate" — results appear in 7 cards and the step-by-step working fills in below them.
+4. User clicks a preset (fills and calculates) or edits inputs (clears the old results).
+5. Click "Calculate" or press Enter — results appear in 7 cards and the step-by-step working fills in below them.
 
 ### 9.5 Error Recovery
 - **Invalid input** (non-numeric, out of range): Error in `#message-area`; results and working cleared.
@@ -722,9 +724,9 @@ The canvas uses a `ResizeObserver` to fill its container at any size, with DPR-a
 - No custom 404 page is defined. The hosting platform (e.g., Vercel) will serve a default 404.
 
 ### Empty States
-- Result cards show `–` by default and after a reset.
+- Result cards show `–` by default, after a reset and after any input edit.
 - Working panel shows "Calculate to see each step with your numbers." by default, after Reset and after invalid input.
-- Footer stats show `—` on Numerical Mode page.
+- The shared footer's simulator stats are hidden on the Numerical Mode page; only the attribution shows.
 
 ### Offline Behavior
 - No service worker / offline support. Both pages are pure client-side and keep working after the initial load.

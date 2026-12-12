@@ -123,6 +123,9 @@ function formatSci(value, { precision = 3 } = {}) {
 // T can fall below the smallest double for wide barriers; format it from log₁₀T instead of showing 0.
 function formatProbability(value, log10) {
   if (value > 1e-300 || !Number.isFinite(log10)) return formatSci(value);
+  // Past |log₁₀T| ≈ 10⁶ the mantissa means nothing physically (and past ~10¹¹ a
+  // double cannot even hold it), so show the order of magnitude only.
+  if (log10 < -1e6) return `≈ 10${sup(Math.round(log10))}`;
   let exp = Math.floor(log10);
   let mant = (10 ** (log10 - exp)).toFixed(3);
   if (mant === "10.000") {
@@ -140,11 +143,35 @@ function formatNumber(value) {
     : formatSci(value);
 }
 
-// E/U₀ just below 1 would round to "1", which reads as E = U₀.
+// E/U₀ within 5 × 10⁻⁵ of 1 would round to "1", which reads as E = U₀.
 function formatRatio(r) {
-  return r < 1 && r.toPrecision(4) === "1.000"
-    ? `1 − ${formatSci(1 - r)}`
-    : formatNumber(r);
+  if (r === 1 || r.toPrecision(4) !== "1.000") return formatNumber(r);
+  return r < 1 ? `1 − ${formatSci(1 - r)}` : `1 + ${formatSci(r - 1)}`;
+}
+
+// Strict parse: Number() accepts "0x10", "Infinity" and blank (as 0).
+const PLAIN_NUMBER = /^\+?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
+function readPositive(value, name) {
+  const s = String(value ?? "").trim();
+  if (!s) return { error: `Enter the ${name}.` };
+  if (s.includes(","))
+    return {
+      error: `Write the ${name} without commas; use a point for decimals (e.g. 5.5).`,
+    };
+  if (s.startsWith("-")) return { error: `The ${name} must be positive.` };
+  if (!PLAIN_NUMBER.test(s))
+    return {
+      error: `The ${name} must be a plain number, such as 5.5 or 1e-3.`,
+    };
+  const x = Number(s);
+  if (x === Infinity) return { error: `The ${name} is too large to compute.` };
+  if (x === 0)
+    return {
+      error: /[1-9]/.test(s.split(/e/i)[0])
+        ? `The ${name} is too small to compute in double precision.`
+        : `The ${name} must be greater than 0.`,
+    };
+  return { x };
 }
 
 const lengthLabel = (unit) => (unit === "Angstrom" ? "Å" : unit);
@@ -191,6 +218,7 @@ function buildWorking(result) {
   const { mass, E_J, U0_J, L_m } = inputs;
   const s = formatSci;
   const Tstr = formatProbability(T, log10T);
+  const eqT = Tstr.startsWith("≈") ? Tstr : `= ${Tstr}`;
   const rows = [
     [
       "1. Inputs in SI units",
@@ -207,9 +235,9 @@ function buildWorking(result) {
       ],
       [
         "4. Gamma parameter",
-        `γ = κ/k − k/κ = |1 − 2r| / √(r(1 − r)) = ${formatNumber(gamma)}`,
+        `|γ| = |κ/k − k/κ| = |1 − 2r| / √(r(1 − r)) = ${formatNumber(gamma)}`,
       ],
-      ["5. Transmission", `T = 1 / [1 + sinh²(βL) / (4r(1 − r))] = ${Tstr}`],
+      ["5. Transmission", `T = 1 / [1 + sinh²(βL) / (4r(1 − r))] ${eqT}`],
       ["6. Reflection", `R = 1 − T = ${s(R)}`],
       ["7. Penetration depth", `δ = 1 / β = ${s(delta)} m`],
     );
@@ -219,15 +247,12 @@ function buildWorking(result) {
         "3. Wave number over the barrier",
         `k₂L = √(2m(E − U₀)) · L / ℏ = ${formatNumber(result.k2L)}`,
       ],
-      [
-        "4. Transmission",
-        `T = 1 / [1 + U₀² sin²(k₂L) / (4E(E − U₀))] = ${Tstr}`,
-      ],
+      ["4. Transmission", `T = 1 / [1 + U₀² sin²(k₂L) / (4E(E − U₀))] ${eqT}`],
       ["5. Reflection", `R = 1 − T = ${s(R)}`],
     );
   } else {
     rows.push(
-      ["3. Transmission (E = U₀)", `T = 1 / (1 + mU₀L² / 2ℏ²) = ${Tstr}`],
+      ["3. Transmission (E = U₀)", `T = 1 / (1 + mU₀L² / 2ℏ²) ${eqT}`],
       ["4. Reflection", `R = 1 − T = ${s(R)}`],
     );
   }
@@ -237,12 +262,14 @@ function buildWorking(result) {
     `λ = hc / √(E² + 2E·mc²) = ${s(lambda)} m`,
   ]);
 
-  // 1/T overflows for very small T; fall back to the order of magnitude.
   const inv = 1 / T;
+  let oneIn = `10${sup(Math.round(-log10T))}`; // 1/T overflows for tiny T
+  if (inv < 1e4) oneIn = String(Math.round(inv));
+  else if (Number.isFinite(inv)) oneIn = s(inv);
   const odds =
     T >= 0.01
       ? `about ${formatNumber(100 * T)}% of incident particles get through`
-      : `about 1 in ${Number.isFinite(inv) ? s(inv) : `10${sup(Math.round(-log10T))}`} incident particles gets through`;
+      : `about 1 in ${oneIn} incident particles gets through`;
   rows.push(["Interpretation", `${result.regime}: ${odds}.`]);
   return rows;
 }
@@ -276,31 +303,40 @@ function computeResults({
     return { ok: false, messages };
   }
 
-  const E_input = Number(energyValue);
-  const U0_input = Number(barrierHeightValue);
-  const L_input = Number(barrierWidthValue);
+  const E = readPositive(energyValue, "particle energy E");
+  const U0 = readPositive(barrierHeightValue, "barrier height U₀");
+  const L = readPositive(barrierWidthValue, "barrier width L");
+  for (const v of [E, U0, L]) if (v.error) messages.push(v.error);
 
-  if (!Number.isFinite(E_input) || E_input <= 0) {
-    messages.push("Enter a positive particle energy E.");
-  }
-  if (!Number.isFinite(U0_input) || U0_input <= 0) {
-    messages.push("Enter a positive barrier height U₀.");
-  }
-  if (!Number.isFinite(L_input) || L_input <= 0) {
-    messages.push("Enter a positive barrier width L.");
-  }
-
-  const E_J = energyToJoules(E_input, energyUnit);
-  const U0_J = energyToJoules(U0_input, barrierHeightUnit);
-  const L_m = lengthToMeters(L_input, barrierWidthUnit);
-
-  if (!Number.isFinite(E_J) || !Number.isFinite(U0_J)) {
+  if (
+    !Number.isFinite(energyToJoules(1, energyUnit)) ||
+    !Number.isFinite(energyToJoules(1, barrierHeightUnit))
+  ) {
     messages.push("Energy units not recognised.");
   }
-  if (!Number.isFinite(L_m)) {
+  if (!Number.isFinite(lengthToMeters(1, barrierWidthUnit))) {
     messages.push("Length units not recognised.");
   }
 
+  if (messages.length) {
+    return { ok: false, messages };
+  }
+
+  const E_J = energyToJoules(E.x, energyUnit);
+  const U0_J = energyToJoules(U0.x, barrierHeightUnit);
+  const L_m = lengthToMeters(L.x, barrierWidthUnit);
+
+  // Below the smallest normal double, precision drops (λ was 0.1 % off at E ≈ 10⁻²⁹⁰ eV).
+  for (const [name, J] of [
+    ["particle energy E", E_J],
+    ["barrier height U₀", U0_J],
+  ]) {
+    if (J < 2.2250738585072014e-308) {
+      messages.push(
+        `The ${name} is below 2.2 × 10⁻³⁰⁸ J, too small to compute in double precision.`,
+      );
+    }
+  }
   if (messages.length) {
     return { ok: false, messages };
   }
@@ -316,6 +352,12 @@ function computeResults({
       "E/U₀ is too small to compute in double precision. Use a larger E or a smaller U₀.",
     );
     return { ok: false, messages };
+  }
+
+  if (E_J !== U0_J && Math.abs(U0_J - E_J) < 1e-12 * U0_J) {
+    messages.push(
+      "E and U₀ differ by less than 1 part in 10¹², so values that depend on U₀ − E (E/U₀, β, γ, δ, k₂L) are limited by double precision in their last digits. T is unaffected.",
+    );
   }
 
   // The model is non-relativistic Schrödinger; say so when that stops holding.
@@ -347,6 +389,14 @@ function computeResults({
         ? "E = U₀: no tunneling; T = 1 / (1 + mU₀L²/2ℏ²)."
         : `E > U₀: over-barrier transmission, no tunneling (k₂L ≈ ${formatNumber(k2L)}). T oscillates with L and reaches 1 when k₂L = nπ.`,
     );
+    if (k2L > 1e9) {
+      // ⟨1 / (1 + a sin²x)⟩ over x is 1 / √(1 + a).
+      const Tavg =
+        1 / Math.sqrt(1 + ((U0_J / E_J) * (U0_J / (E_J - U0_J))) / 4);
+      messages.push(
+        `Very wide barrier: T repeats every ${formatSci((Math.PI * L_m) / k2L)} m of width, far finer than any real barrier is defined, and beyond k₂L ≈ 10¹¹ the exact T is not numerically reliable. Use the width-averaged T̄ = 1/√(1 + U₀²/(4E(E − U₀))) = ${formatNumber(Tavg)}.`,
+      );
+    }
     const T = 1 / (1 + extra);
     return {
       ok: true,
@@ -413,13 +463,21 @@ function computeResults({
   };
 }
 
+function setText(id, text) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = text;
+}
+
+// β, δ and λ are shown in the length unit chosen for L.
+function setUnitNotes(lengthUnit) {
+  const label = lengthLabel(lengthUnit);
+  setText("result-beta-unit", `units: ${label}⁻¹`);
+  setText("result-delta-unit", `units: ${label}`);
+  setText("result-lambda-unit", `units: ${label}`);
+}
+
 function renderResults(result, lengthUnit) {
   const msgEl = document.getElementById("message-area");
-  const setText = (id, text) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = text;
-  };
-
   if (msgEl) {
     msgEl.classList.toggle("error", !result.ok);
     msgEl.classList.toggle("info", result.ok);
@@ -427,15 +485,14 @@ function renderResults(result, lengthUnit) {
       .map((m) => `<div>${escapeHtml(m)}</div>`)
       .join("");
   }
+  setUnitNotes(lengthUnit);
 
   if (!result.ok) {
     RESULT_IDS.forEach((id) => setText(id, "–"));
     return;
   }
 
-  // β, δ and λ are shown in the length unit chosen for L.
   const unitM = lengthToMeters(1, lengthUnit);
-  const label = lengthLabel(lengthUnit);
   const { T, R, log10T, ratio, beta, gamma, delta, lambda } = result;
 
   setText("result-T", formatProbability(T, log10T));
@@ -445,97 +502,69 @@ function renderResults(result, lengthUnit) {
   setText("result-gamma", formatNumber(gamma));
   setText("result-delta", formatNumber(delta / unitM));
   setText("result-lambda", formatNumber(lambda / unitM));
-  setText("result-beta-unit", `units: ${label}⁻¹`);
-  setText("result-delta-unit", `units: ${label}`);
-  setText("result-lambda-unit", `units: ${label}`);
+}
+
+// Results must never sit next to inputs that did not produce them.
+function clearResults(note = "") {
+  const msgEl = document.getElementById("message-area");
+  if (msgEl) {
+    msgEl.classList.remove("error");
+    msgEl.classList.toggle("info", Boolean(note));
+    msgEl.textContent = note;
+  }
+  RESULT_IDS.forEach((id) => setText(id, "–"));
+  setUnitNotes(getFormSnapshot().barrierWidthUnit);
+  renderWorking(null);
+}
+
+function calculate() {
+  const snapshot = getFormSnapshot();
+  const result = computeResults(snapshot);
+  renderResults(result, snapshot.barrierWidthUnit);
+  renderWorking(result.ok ? buildWorking(result) : null);
 }
 
 function applyPreset(key) {
   const preset = PRESETS[key];
   if (!preset) return;
 
-  const particleSelect = document.getElementById("particle-type");
-  const energyInput = document.getElementById("energy-value");
-  const energyUnitSelect = document.getElementById("energy-unit");
-  const bhInput = document.getElementById("barrier-height-value");
-  const bhUnitSelect = document.getElementById("barrier-height-unit");
-  const bwInput = document.getElementById("barrier-width-value");
-  const bwUnitSelect = document.getElementById("barrier-width-unit");
-  const descEl = document.getElementById("preset-description");
-
-  if (particleSelect) particleSelect.value = preset.particleType;
-  if (energyInput) energyInput.value = String(preset.energy);
-  if (energyUnitSelect) energyUnitSelect.value = preset.energyUnit;
-  if (bhInput) bhInput.value = String(preset.barrierHeight);
-  if (bhUnitSelect) bhUnitSelect.value = preset.barrierHeightUnit;
-  if (bwInput) bwInput.value = String(preset.barrierWidth);
-  if (bwUnitSelect) bwUnitSelect.value = preset.barrierWidthUnit;
-  if (descEl) descEl.textContent = preset.description;
+  setValue("particle-type", preset.particleType);
+  setValue("energy-value", String(preset.energy));
+  setValue("energy-unit", preset.energyUnit);
+  setValue("barrier-height-value", String(preset.barrierHeight));
+  setValue("barrier-height-unit", preset.barrierHeightUnit);
+  setValue("barrier-width-value", String(preset.barrierWidth));
+  setValue("barrier-width-unit", preset.barrierWidthUnit);
+  setText("preset-description", preset.description);
 }
 
-function resetForm() {
-  const formElements = [
-    "energy-value",
-    "barrier-height-value",
-    "barrier-width-value",
-  ];
-  formElements.forEach((id) => {
-    const el = document.getElementById(id);
-    if (el) el.value = "";
-  });
-
-  const msgEl = document.getElementById("message-area");
-  if (msgEl) {
-    msgEl.classList.remove("error", "info");
-    msgEl.textContent = "";
-  }
-
-  renderWorking(null);
-
-  RESULT_IDS.forEach((id) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = "–";
-  });
-
-  const descEl = document.getElementById("preset-description");
-  if (descEl) descEl.textContent = "";
-}
-
-function initDefaults() {
-  const particleSelect = document.getElementById("particle-type");
-  if (particleSelect) particleSelect.value = "alpha";
-
-  applyPreset("alpha-decay");
+function setValue(id, value) {
+  const el = document.getElementById(id);
+  if (el) el.value = value;
 }
 
 function initEvents() {
-  const calcBtn = document.getElementById("btn-calc");
-  const resetBtn = document.getElementById("btn-reset");
-
-  if (calcBtn) {
-    calcBtn.addEventListener("click", (e) => {
+  const form = document.getElementById("num-form");
+  if (form) {
+    // A <form> makes Enter in any field calculate.
+    form.addEventListener("submit", (e) => {
       e.preventDefault();
-      const snapshot = getFormSnapshot();
-      const result = computeResults(snapshot);
-
-      renderResults(result, snapshot.barrierWidthUnit);
-      renderWorking(result.ok ? buildWorking(result) : null);
+      calculate();
     });
+    form.addEventListener("input", () =>
+      clearResults("Inputs changed. Press Calculate or Enter to update."),
+    );
   }
 
-  if (resetBtn) {
-    resetBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      resetForm();
-      initDefaults();
-    });
-  }
+  document.getElementById("btn-reset")?.addEventListener("click", () => {
+    applyPreset("alpha-decay");
+    clearResults();
+  });
 
   document.querySelectorAll("[data-preset]").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.preventDefault();
-      const key = btn.getAttribute("data-preset");
-      if (key) applyPreset(key);
+    btn.addEventListener("click", () => {
+      applyPreset(btn.getAttribute("data-preset"));
+      calculate();
     });
   });
 }
@@ -544,8 +573,8 @@ function initEvents() {
 if (typeof document !== "undefined") {
   document.addEventListener("DOMContentLoaded", () => {
     loadComponents();
-    resetForm();
-    initDefaults();
+    applyPreset("alpha-decay");
+    clearResults();
     initEvents();
   });
 }

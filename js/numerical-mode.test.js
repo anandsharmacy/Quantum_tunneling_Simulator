@@ -118,8 +118,72 @@ describe("regime warnings", () => {
   });
 
   it("explains an E/U₀ underflow correctly", () => {
-    const r = calc("electron", "1e-320", "J", "1e10", "J", 1, "nm");
+    const r = calc("electron", "1e-300", "J", "1e10", "J", 1, "nm");
     expect(r.ok).toBe(false);
-    expect(r.messages[0]).toMatch(/too small/);
+    expect(r.messages[0]).toMatch(/E\/U₀ is too small/);
+  });
+
+  it("warns that over-barrier T is meaningless for very wide barriers", () => {
+    const wide = calc("proton", 5, "MeV", 4, "MeV", 1, "m").messages.join(" ");
+    expect(wide).toMatch(/Very wide barrier/);
+    expect(wide).toContain("T̄ = 1/√(1 + U₀²/(4E(E − U₀))) = 0.7454");
+    const thin = calc("electron", 5, "eV", 4, "eV", 1, "nm").messages.join(" ");
+    expect(thin).not.toMatch(/Very wide barrier/);
+  });
+
+  it("warns when E is within 1e-12 of U₀", () => {
+    const near = (E) => calc("electron", E, "eV", 4, "eV", 0.5, "nm").messages;
+    expect(near("3.9999999999999").join(" ")).toMatch(/1 part in 10¹²/);
+    expect(near("3.99").join(" ")).not.toMatch(/1 part in 10¹²/);
+  });
+});
+
+describe("input parsing (page audit NP-02, NP-13)", () => {
+  const msg = (E) => calc("electron", E, "eV", 4, "eV", 1, "nm").messages;
+
+  it.each([
+    ["", /^Enter the particle energy E\.$/],
+    ["5,5", /without commas/],
+    ["1,000", /without commas/],
+    ["0x10", /plain number/],
+    ["Infinity", /plain number/],
+    ["abc", /plain number/],
+    ["-5", /must be positive/],
+    ["0", /greater than 0/],
+    ["1e400", /too large/],
+    ["1e-400", /too small/],
+  ])("rejects %j with one clear message", (E, re) => {
+    expect(msg(E)).toHaveLength(1);
+    expect(msg(E)[0]).toMatch(re);
+  });
+
+  it.each([" 2 ", "+3", ".5", "5.", "1E-3", "2e+1"])("accepts %j", (E) => {
+    expect(calc("electron", E, "eV", 40, "eV", 1, "nm").ok).toBe(true);
+  });
+
+  it("rejects energies below the smallest normal double", () => {
+    expect(msg("1e-290")[0]).toMatch(/below 2\.2 × 10⁻³⁰⁸ J/);
+  });
+});
+
+describe("display fixes (page audit)", () => {
+  it("does not show E/U₀ as 1 just above the barrier", () => {
+    expect(formatRatio(1.000025)).toBe("1 + 2.500 × 10⁻⁵");
+    expect(formatRatio(1)).toBe("1");
+  });
+
+  it("shows only the order of magnitude for astronomically small T", () => {
+    expect(formatProbability(0, -809547907.2)).toBe("≈ 10⁻⁸⁰⁹⁵⁴⁷⁹⁰⁷");
+    const r = calc("neutron", 4, "eV", 18, "MeV", 1, "m");
+    const tRow = buildWorking(r).find(([l]) => l.includes("Transmission"))[1];
+    expect(tRow).toMatch(/\] ≈ 10⁻/);
+  });
+
+  it("states |γ| and plain-digit odds in the working", () => {
+    const rows = buildWorking(calc("electron", 1, "eV", 4, "eV", 0.338, "nm"));
+    expect(rows.find(([l]) => l.includes("Gamma"))[1]).toMatch(
+      /^\|γ\| = \|κ\/k − k\/κ\|/,
+    );
+    expect(rows.at(-1)[1]).toMatch(/about 1 in 135 incident/);
   });
 });

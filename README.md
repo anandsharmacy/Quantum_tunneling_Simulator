@@ -118,7 +118,7 @@ Switch with the **Simulator / Numerical** toggle in the header. It computes, for
 - **Units:** eV, keV, MeV or J for energy; fm, pm, nm, Å or m for length.
 - **Formula choice:** T is always the exact result. When βL ≥ 3 the result panel also shows the high/wide-barrier approximation and how far it is from the exact value. A warning appears when E or U₀ is a noticeable fraction of the particle's rest energy, where the non-relativistic model breaks down.
 
-**Presets:** _Alpha decay_ (a toy model: 3.5 MeV alpha through an 18 MeV, 2.5 fm rectangular barrier) and _STM-like tunneling_ (1 eV electron through a 4 eV, 0.8 nm gap).
+**Presets:** _Alpha decay_ (a toy model: 3.5 MeV alpha through an 18 MeV, 2.5 fm rectangular barrier) and _STM-like tunneling_ (1 eV electron through a 4 eV, 0.8 nm gap). Clicking a preset fills the form and calculates. Press **Calculate** or **Enter** after editing; any edit clears the old results so they never sit next to inputs that didn't produce them. Values are plain numbers with a point for decimals (`5.5`, `1e-3`).
 
 <details>
 <summary><b>📐 Formulae used</b></summary>

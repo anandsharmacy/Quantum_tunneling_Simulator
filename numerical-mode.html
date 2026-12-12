@@ -5,15 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Quantum Tunneling – Numerical Mode</title>
     <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23b14533'/%3E%3Ctext x='16' y='23' font-size='21' font-family='serif' text-anchor='middle' fill='white'%3E%CF%88%3C/text%3E%3C/svg%3E"
+    />
+    <link
       href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Crimson+Pro:ital,wght@0,300;0,400;0,600;1,300&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="css/tailwind.css" />
-    <link rel="stylesheet" href="css/components.css?v=20261128-ui2" />
-    <link rel="stylesheet" href="css/numerical-mode.css?v=20261211" />
+    <link rel="stylesheet" href="css/components.css?v=20261212-np" />
+    <link rel="stylesheet" href="css/numerical-mode.css?v=20261212" />
     <script type="module" src="js/theme-toggle.js?v=20260316" defer></script>
     <script type="module" src="js/mode-toggle.js?v=20260316" defer></script>
-    <script type="module" src="js/numerical-mode.js?v=20261211" defer></script>
+    <script type="module" src="js/numerical-mode.js?v=20261212" defer></script>
   </head>
 
   <body>
@@ -46,79 +50,93 @@
           <section class="num-inputs">
             <h3>Inputs</h3>
 
-            <div class="form-row">
-              <label for="particle-type">Particle type</label>
-              <select id="particle-type">
-                <option value="electron">Electron</option>
-                <option value="proton">Proton</option>
-                <option value="neutron">Neutron</option>
-                <option value="alpha">Alpha (He-4 nucleus)</option>
-              </select>
-            </div>
-
-            <div class="form-row split">
-              <div>
-                <label for="energy-value">Particle energy E</label>
-                <input id="energy-value" type="number" step="any" min="0" />
-              </div>
-              <div>
-                <label for="energy-unit">Energy unit</label>
-                <select id="energy-unit">
-                  <option value="eV">eV</option>
-                  <option value="keV">keV</option>
-                  <option value="MeV">MeV</option>
-                  <option value="J">J</option>
+            <form id="num-form" novalidate>
+              <div class="form-row">
+                <label for="particle-type">Particle type</label>
+                <select id="particle-type">
+                  <option value="electron">Electron</option>
+                  <option value="proton">Proton</option>
+                  <option value="neutron">Neutron</option>
+                  <option value="alpha">Alpha (He-4 nucleus)</option>
                 </select>
               </div>
-            </div>
 
-            <div class="form-row split">
-              <div>
-                <label for="barrier-height-value">Barrier height U₀</label>
-                <input
-                  id="barrier-height-value"
-                  type="number"
-                  step="any"
-                  min="0"
-                />
+              <div class="form-row split">
+                <div>
+                  <label for="energy-value">Particle energy E</label>
+                  <input
+                    id="energy-value"
+                    type="text"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="e.g. 3.5 or 1e-19"
+                  />
+                </div>
+                <div>
+                  <label for="energy-unit">Energy unit</label>
+                  <select id="energy-unit">
+                    <option value="eV">eV</option>
+                    <option value="keV">keV</option>
+                    <option value="MeV">MeV</option>
+                    <option value="J">J</option>
+                  </select>
+                </div>
               </div>
-              <div>
-                <label for="barrier-height-unit">Height unit</label>
-                <select id="barrier-height-unit">
-                  <option value="eV">eV</option>
-                  <option value="keV">keV</option>
-                  <option value="MeV">MeV</option>
-                  <option value="J">J</option>
-                </select>
-              </div>
-            </div>
 
-            <div class="form-row split">
-              <div>
-                <label for="barrier-width-value">Barrier width L</label>
-                <input
-                  id="barrier-width-value"
-                  type="number"
-                  step="any"
-                  min="0"
-                />
+              <div class="form-row split">
+                <div>
+                  <label for="barrier-height-value">Barrier height U₀</label>
+                  <input
+                    id="barrier-height-value"
+                    type="text"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="e.g. 18"
+                  />
+                </div>
+                <div>
+                  <label for="barrier-height-unit">Height unit</label>
+                  <select id="barrier-height-unit">
+                    <option value="eV">eV</option>
+                    <option value="keV">keV</option>
+                    <option value="MeV">MeV</option>
+                    <option value="J">J</option>
+                  </select>
+                </div>
               </div>
-              <div>
-                <label for="barrier-width-unit">Length unit</label>
-                <select id="barrier-width-unit">
-                  <option value="fm">fm</option>
-                  <option value="pm">pm</option>
-                  <option value="nm">nm</option>
-                  <option value="Angstrom">Å</option>
-                  <option value="m">m</option>
-                </select>
-              </div>
-            </div>
 
-            <div class="form-actions">
-              <button id="btn-calc" class="rbtn">Calculate</button>
-              <button id="btn-reset" class="rbtn gray">Reset</button>
-            </div>
+              <div class="form-row split">
+                <div>
+                  <label for="barrier-width-value">Barrier width L</label>
+                  <input
+                    id="barrier-width-value"
+                    type="text"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="e.g. 2.5"
+                  />
+                </div>
+                <div>
+                  <label for="barrier-width-unit">Length unit</label>
+                  <select id="barrier-width-unit">
+                    <option value="fm">fm</option>
+                    <option value="pm">pm</option>
+                    <option value="nm">nm</option>
+                    <option value="Angstrom">Å</option>
+                    <option value="m">m</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-actions">
+                <button id="btn-calc" type="submit" class="rbtn">
+                  Calculate
+                </button>
+                <button id="btn-reset" type="button" class="rbtn gray">
+                  Reset
+                </button>
+              </div>
+            </form>
 
             <section class="presets">
               <h3>Quick presets</h3>
@@ -140,9 +158,14 @@
 
           <section class="num-results">
             <h3>Results</h3>
-            <div id="message-area" class="message-area"></div>
+            <div
+              id="message-area"
+              class="message-area"
+              role="status"
+              aria-live="polite"
+            ></div>
 
-            <div class="results-grid">
+            <div class="results-grid" aria-live="polite">
               <div class="result-card">
                 <div class="result-label">Transmission probability T</div>
                 <div id="result-T" class="result-value">–</div>
@@ -156,34 +179,40 @@
                 <div id="result-EU0" class="result-value">–</div>
               </div>
               <div class="result-card">
-                <div class="result-label">Decay constant β</div>
+                <div class="result-label">
+                  Decay constant <span class="sym">β</span>
+                </div>
                 <div id="result-beta" class="result-value">–</div>
                 <div id="result-beta-unit" class="result-note">units: m⁻¹</div>
               </div>
               <div class="result-card">
-                <div class="result-label">Gamma parameter γ</div>
+                <div class="result-label">
+                  Gamma parameter <span class="sym">|γ|</span>
+                </div>
                 <div id="result-gamma" class="result-value">–</div>
               </div>
               <div class="result-card">
-                <div class="result-label">Penetration depth δ = 1/β</div>
+                <div class="result-label">
+                  Penetration depth <span class="sym">δ = 1/β</span>
+                </div>
                 <div id="result-delta" class="result-value">–</div>
                 <div id="result-delta-unit" class="result-note">units: m</div>
               </div>
               <div class="result-card">
-                <div class="result-label">de Broglie wavelength λ</div>
+                <div class="result-label">
+                  de Broglie wavelength <span class="sym">λ</span>
+                </div>
                 <div id="result-lambda" class="result-value">–</div>
                 <div id="result-lambda-unit" class="result-note">units: m</div>
               </div>
             </div>
 
             <details id="working-panel" class="working-panel" open>
-              <summary>
-                <h4>Step-by-step working</h4>
-                <p>
-                  Each formula with your numbers substituted, computed in your
-                  browser.
-                </p>
-              </summary>
+              <summary><h4>Step-by-step working</h4></summary>
+              <p class="working-help">
+                Each formula with your numbers substituted, computed in your
+                browser.
+              </p>
               <div id="working-steps" class="working">
                 <div class="working-status">
                   Calculate to see each step with your numbers.

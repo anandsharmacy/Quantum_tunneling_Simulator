@@ -221,3 +221,209 @@ All findings were fixed in `js/numerical-mode.js`, `numerical-mode.html` and `ap
 ### 6. Follow-up (2026-12-11): AI explanation removed
 
 "Explain with AI" and `api/explain.js` were removed, so numerical mode now needs no API key or server. A step-by-step working panel, built in the browser by `buildWorking()`, replaces the AI panel. NM-02 and the AI part of NM-08 are now moot, since no payload is sent anywhere. `computeResults()` is unchanged: it gives bit-identical outputs to the 2026-11-28 version over 1,400 input combinations.
+
+---
+
+## Numerical Mode page: full audit
+
+**Date:** 2026-12-11
+**Branch:** `main` (at `d22e3e0`)
+**Scope:** the whole `numerical-mode.html` page: calculations, input handling, presets, Reset, the step-by-step working panel, header/footer, theme and mode toggles, mobile layout and accessibility.
+**Status:** All 15 findings fixed and re-verified on 2026-12-12. See §5 below.
+**Verdict:** The physics is correct. Across 6,341 cases the page agrees with a 60-digit reference to about 10⁻¹⁵ on every realistic input, and every displayed T is correctly rounded. The problems are in the page around the calculator. Four Medium findings can show the user a wrong or misleading value or make the page hard to use: stale results, a silently dropped decimal comma, Greek symbols changed by uppercase styling, and the mobile layout. No code was changed during this audit.
+
+### 1. How it was tested
+
+- **Reference:** Python `decimal` at 60 significant digits, using the page's own constants so differences isolate the formulas and floating-point maths. It uses the textbook forms (T = 1/[1 + U₀² sinh²(βL)/(4E(U₀ − E))], γ = κ/k − k/κ, the over-barrier sin² form), not the page's overflow-safe q-form. For βL ≤ 200 it also checked itself against the cosh/sinh form to 10⁻⁴⁰.
+- **Code under test:** the real `computeResults()`, `buildWorking()` and formatters from `js/numerical-mode.js`, run unmodified in Node.
+- **Cases (all automated):**
+  - 6,272-case grid: 4 particles × 14 energies × 8 barrier heights × 14 widths, covering every unit.
+  - 7 textbook and preset values.
+  - 30 cases with E/U₀ = 1 ± 10⁻ᵏ, and 7 with E/U₀ down to 10⁻²⁹⁰.
+  - 25 extreme widths and energies.
+  - 39 conditioning-scan cases.
+  - 80 unit-equivalence combinations.
+  - 4,800 monotonicity steps.
+  - 25 validation strings.
+  - Warning-threshold and formatter edge cases.
+- **Browser:** headless Chrome over the DevTools protocol, typing into the real number inputs through the browser's editing path. Tested presets, Reset, the Enter key, stale state, over-barrier display, long exponents, theme and mode toggles, a 375 px phone viewport, dark mode, markup and ARIA checks, the console and every network request.
+- **Suites:** `npx vitest run`: 74 tests pass. ESLint is clean.
+
+### 2. What works
+
+**Accuracy.** Largest relative error against the reference, by group:
+
+| Group                      | Cases | T                              | β, γ, δ            | λ                  | Displayed T wrong |
+| -------------------------- | ----: | ------------------------------ | ------------------ | ------------------ | ----------------- |
+| Textbook and presets       |     7 | 5.5 × 10⁻¹⁵                    | 3.4 × 10⁻¹⁶        | 1.4 × 10⁻¹⁶        | 0                 |
+| Grid (all particles/units) | 6,272 | 4.6 × 10⁻⁸ (log₁₀T 4.8 × 10⁻⁷) | 8.8 × 10⁻¹⁵        | 2.1 × 10⁻¹⁶        | 1 (NP-12)         |
+| E/U₀ = 1 ± 10⁻ᵏ            |    30 | 1.3 × 10⁻¹⁵                    | 2.6 × 10⁻² (NP-12) | 1.7 × 10⁻¹⁶        | 0                 |
+| Tiny E/U₀                  |     7 | 8.6 × 10⁻¹⁶                    | 4.2 × 10⁻¹⁶        | 9.3 × 10⁻⁴ (NP-12) | 0                 |
+| Extreme widths             |    18 | 3.6 × 10⁻³ (NP-05)             | 1.9 × 10⁻¹⁶        | 0                  | 1 (NP-05)         |
+| Extreme energies           |     7 | 1.9 × 10⁻¹⁶                    | 1.9 × 10⁻¹⁶        | 1.8 × 10⁻¹⁶        | 0                 |
+
+**Physics behaves correctly.**
+
+- Expressing the same inputs in all 80 unit combinations gives bit-identical results.
+- Over 4,800 steps, T never rises with width or height, and never falls with energy below U₀.
+- T is continuous across E = U₀: 0.13224520922 on both sides at 10⁻¹² from U₀.
+- T = 1.000000000000 exactly at the resonances k₂L = π, 2π, 3π.
+- T + R = 1 to within 10⁻¹⁵ everywhere.
+
+**Warnings fire exactly where they should.** The relativistic warning appears at 1.002 % of mc² and not at 0.998 %. The Klein-paradox warning appears at U₀ = 1.023 MeV for an electron and not at 1.021 MeV.
+
+**Validation never crashes.** Blank, 0, −0, negative, `NaN`, `Infinity`, `1e400` and non-numeric input are all rejected with a message, and the results and working panel are cleared.
+
+**In the browser:**
+
+- Header and footer load. The mode switch is on "Numerical" and navigates to `index.html`. The theme toggle works and is remembered.
+- Presets fill every field. Reset restores the alpha preset.
+- Over-barrier results show "–" for β, γ and δ. Exponents as long as `10⁻²⁰⁴⁶⁶⁵⁰²⁰⁵⁹¹³⁹⁵⁸` fit the card.
+- Dark mode is readable.
+- There are no console errors and no duplicate IDs. Every control has a label, there is one `<h1>` and `lang="en"` is set.
+- The only outside requests go to Google Fonts. There are none to any API.
+
+**Constants.** The particle masses differ from CODATA 2018 by at most 5 × 10⁻⁸ (alpha), which is invisible at 4 significant figures.
+
+### 3. Findings
+
+Severity: **Medium** means a wrong or misleading value can reach the user, or a core task is hard to do. **Low** means edge cases, polish or extreme inputs.
+
+#### NP-01 · Medium · Results go stale when the inputs change
+
+- **Where:** `initEvents` and `applyPreset`, [js/numerical-mode.js:516](../js/numerical-mode.js#L516).
+- **Repro:**
+  1. Click **STM-like tunneling**, then **Calculate**: T = 2.047 × 10⁻⁶.
+  2. Click **Alpha decay**.
+  3. The form now shows the alpha inputs, but the T card, all the other cards and the step-by-step working still show the STM result. Nothing says they are out of date.
+- **The same happens** after editing any field or changing a unit or the particle.
+- **Impact:** a user can read a result that does not belong to the inputs on screen.
+- **Fix:** clear the results and working (or mark them "out of date") on any `input` or `change` event in the form and on preset clicks. Alternatively, recalculate automatically.
+
+#### NP-02 · Medium · A decimal comma is silently dropped
+
+- **Where:** the `type="number"` inputs, [numerical-mode.html:62](../numerical-mode.html#L62).
+- **Repro:** type `5,5` into Particle energy. Chrome discards the comma, the field holds `55`, and Calculate shows a valid result for **55 eV**: 10× the intended value, with no warning. `0x10` likewise becomes `010`, which is 10.
+- **Impact:** a plausible-looking wrong answer for anyone who writes decimals with a comma.
+- **Fix:** use `type="text" inputmode="decimal"` and parse the input yourself. Either accept `,` as the decimal separator or reject anything that isn't a plain number, with a message.
+
+#### NP-03 · Medium · Uppercase labels change the physics symbols
+
+- **Where:** `.result-label { text-transform: uppercase }`, [css/numerical-mode.css:147](../css/numerical-mode.css#L147).
+- **Effect:** the card labels render as "Decay constant **Β**" (capital beta, which reads as B), "Gamma parameter **Γ**", "Penetration depth **Δ = 1/Β**" and "de Broglie wavelength **Λ**". In physics, Δ, Γ and Λ are different quantities.
+- **Fix:** wrap each symbol in a `<span>` with `text-transform: none`, or drop the uppercase transform. The working-panel labels use the same transform but contain no Greek letters.
+
+#### NP-04 · Medium · The page overflows on phones
+
+- **Where:** the shared header and footer (`components/header.html`, `components/footer.html`), at a 375 px viewport.
+- **Header:** it is 658 px wide, so the page scrolls sideways. The title is clipped ("…Effect Simulato") and the **Simulator/Numerical switch is off-screen**.
+- **Footer:**
+  - Its stats are squeezed into 79 px (with 532 px of content), and the labels collide.
+  - "Built under the supervision of Dr. Soumyajit Seth" overlaps the Norm value.
+  - The page title block "Numerical Mode: Quantum Tunneling Calculator" wraps to one word per line beside its paragraph.
+- **Fix:** add a small-screen breakpoint that stacks the header (logo, title, switch), stacks or hides the footer stats, and stacks the page title block.
+
+#### NP-05 · Low · Over-barrier T is unreliable for very wide barriers, with no warning
+
+- **Where:** the E > U₀ branch, [js/numerical-mode.js:340](../js/numerical-mode.js#L340).
+- **Cause:** T depends on sin²(k₂L). Once k₂L passes about 10¹¹, the rounding error of a double in k₂L reaches the displayed digits.
+
+  | Case               | k₂L        | Shown  | Reference |
+  | ------------------ | ---------- | ------ | --------- |
+  | α, 20/18 MeV, 1 mm | 6.2 × 10¹¹ | 0.8827 | 0.8826    |
+  | p, 5/4 MeV, 10 cm  | 2.2 × 10¹³ | 0.5820 | 0.5817    |
+  | p, 5/4 MeV, 1 m    | 2.2 × 10¹⁴ | 0.9897 | 0.9933    |
+
+- **Physical meaning:** T oscillates with L over a period π/k₂ of about 10⁻¹⁴ m, so at these widths the exact value has no physical meaning.
+- **Fix:** above k₂L ≈ 10⁹, warn about this, and show the width-averaged value T̄ = 1/√(1 + U₀²/(4E(E − U₀))) alongside.
+
+#### NP-06 · Low · Pressing Enter in a field does nothing
+
+There is no `<form>` around the inputs ([numerical-mode.html:118](../numerical-mode.html#L118)), so Enter neither calculates nor submits. Combined with NP-01, the user changes a value, presses Enter, and keeps reading the old result. **Fix:** wrap the inputs in a `<form>` whose `submit` handler calls the Calculate logic.
+
+#### NP-07 · Low · E/U₀ shows `1` when E is just above U₀
+
+- **Where:** `formatRatio`, [js/numerical-mode.js:144](../js/numerical-mode.js#L144).
+- **Repro:** E = 4.0001 eV with U₀ = 4 eV. The card shows `1`, while the message says "E > U₀".
+- **Cause:** the earlier fix (NM-07) only covers r < 1.
+- **Fix:** show `1 + 2.500 × 10⁻⁵`-style output for r > 1 too.
+
+#### NP-08 · Low · The footer shows simulator stats that never update
+
+On this page the footer reads "Transmission T —", "Reflection R —", "Energy E (eV) —", "Norm ‖ψ‖² 1.000" and "t = 0.0 fs | step 0". Nothing here updates them, so the time and norm are meaningless, and T and R stay blank even after a calculation. **Fix:** hide `.footer-stats` on this page, or fill T, R and E from the result.
+
+#### NP-09 · Low · Accessibility gaps
+
+- **No live region:** `#message-area`, the result cards and `#working-steps` have no `aria-live`, `role="status"` or `role="alert"`, so screen readers don't announce results or errors after Calculate. Use `aria-live="polite"` on the results, and `role="alert"` for errors.
+- **Invalid `<summary>` content:** the summary ([numerical-mode.html:180](../numerical-mode.html#L180)) contains a `<p>`. `<summary>` allows only phrasing and heading content. Move the `<p>` after the `<summary>`, or make it a `<span>`.
+
+#### NP-10 · Low · The working panel's γ line has a sign error
+
+[js/numerical-mode.js:210](../js/numerical-mode.js#L210) prints "γ = κ/k − k/κ = |1 − 2r| / √(r(1 − r))". For E > U₀/2, κ/k − k/κ is negative, so the equality is false. The card and the T formula only use |γ| or γ², so no number is wrong. **Fix:** write "|γ| = |κ/k − k/κ| = |1 − 2r| / √(r(1 − r))".
+
+#### NP-11 · Low · Stale unit labels on the β, δ and λ cards
+
+- **Before any calculation**, the notes say "units: m⁻¹" and "units: m" whatever unit is selected.
+- **After Reset**, they keep the previous calculation's unit. After a pm calculation they say "units: pm⁻¹", while the reset form is in fm and the values are "–".
+- **Fix:** reset the notes in `resetForm` ([js/numerical-mode.js:476](../js/numerical-mode.js#L476)), or update them when the length unit changes.
+
+#### NP-12 · Low · Precision limits at extreme inputs
+
+None of these affect realistic inputs, and T itself stays exact in (a).
+
+- **(a) E/U₀ within about 10⁻¹³ of 1:** β, γ and δ lose their 4th digit (2.6 % off at 1 − E/U₀ = 10⁻¹⁵). The E/U₀ card shows `1 − 9.881 × 10⁻¹⁵` for an exact `1 − 1.000 × 10⁻¹⁴`. The cause is rounding when the typed decimal is converted to a double.
+- **(b) Astronomically small T:** when |log₁₀T| is above about 10⁸ (e.g. neutron 4 eV / 18 MeV / 1 µm), the 4th digit of the mantissa is off (6.682 vs 6.681). Above about 10¹² the mantissa is pure noise, because a double cannot hold the fraction of log₁₀T. Show only "≈ 10⁻ᴺ" once |log₁₀T| > 10⁶.
+- **(c) E below about 1.4 × 10⁻²⁸⁹ eV:** E in joules becomes a subnormal double, and λ is 0.09 % off.
+
+#### NP-13 · Low · Some validation messages are misleading
+
+- `1e-400` is a positive number that underflows to 0, yet it gets "Enter a positive particle energy E."
+- Letters (`abc`), which the browser blanks, give the same generic message, with no "not a number" hint.
+- When `computeResults` receives a non-finite value directly (not through the page's inputs, which blank such values), it also adds a spurious "Energy units not recognised." ([js/numerical-mode.js:298](../js/numerical-mode.js#L298)). This happens because the unit check runs on the already-invalid number.
+
+#### NP-14 · Nit · Interpretation wording
+
+"about 1 in 1.346 × 10² incident particles gets through" ([js/numerical-mode.js:245](../js/numerical-mode.js#L245)) reads better as "about 1 in 135". Use plain digits below 10⁴.
+
+#### NP-15 · Nit · Missing favicon
+
+Every page load requests `/favicon.ico`, which returns 404.
+
+### 4. Suggested fix order
+
+1. **NP-03:** a one-line CSS fix for wrong symbols.
+2. **NP-01 and NP-06** together: wrap the inputs in a form, calculate on submit, and clear or recalculate on change.
+3. **NP-02:** text input with your own parsing.
+4. **NP-04:** mobile breakpoints for the header, footer and title block.
+5. **The Low items:** NP-07, NP-10, NP-11 and NP-13 are a few lines each in `js/numerical-mode.js`. NP-05 and NP-12(b) need a warning and display branches. NP-08, NP-09 and NP-15 are markup only.
+
+### 5. Resolution (2026-12-12)
+
+All 15 findings were fixed in `js/numerical-mode.js`, `numerical-mode.html`, `css/numerical-mode.css`, `css/styles.css` (shared header/footer breakpoints and text-input style) and `index.html` (favicon). DESIGN.md and README were updated.
+
+| ID    | Fix                                                                                                                                                                                                                                                |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| NP-01 | Any `input` event in the new `<form id="num-form">` calls `clearResults()`, which blanks the cards and working and says "Inputs changed. Press Calculate or Enter to update." Preset buttons fill the form and then calculate.                     |
+| NP-02 | The three value fields are `type="text"`. `readPositive()` accepts only plain decimals and scientific notation, so `5,5` is kept as typed and rejected with "use a point for decimals", and `0x10` is rejected too.                                |
+| NP-03 | The symbols in the card labels are wrapped in `<span class="sym">` with `text-transform: none`. The labels now read β, \|γ\|, δ = 1/β and λ.                                                                                                       |
+| NP-04 | At ≤ 640 px the shared header wraps (switch beside the logo, title on its own row) and the footer wraps. At ≤ 480 px the address lines hide; the shield keeps the name. The page title block stacks. Both pages have no sideways scroll at 375 px. |
+| NP-05 | When k₂L > 10⁹ a "Very wide barrier" message gives the oscillation period and the width-averaged T̄ = 1/√(1 + U₀²/(4E(E − U₀))), e.g. 0.7454 for a 5 MeV proton over 4 MeV, 1 m.                                                                    |
+| NP-06 | The inputs are a `<form>`, and its `submit` handler calculates, so Enter in any field works.                                                                                                                                                       |
+| NP-07 | `formatRatio` shows `1 + 2.500 × 10⁻⁵` just above the barrier.                                                                                                                                                                                     |
+| NP-08 | `#footer-container .footer-stats` is hidden on this page. The simulator page still shows them.                                                                                                                                                     |
+| NP-09 | `#message-area` has `role="status" aria-live="polite"`, and the results grid has `aria-live="polite"`. The `<p>` moved out of `<summary>`.                                                                                                         |
+| NP-10 | The working panel reads "\|γ\| = \|κ/k − k/κ\| = …", and the card says \|γ\|.                                                                                                                                                                      |
+| NP-11 | `setUnitNotes()` runs on every render, clear and Reset, so the notes always match the selected length unit.                                                                                                                                        |
+| NP-12 | (a) A note appears when E and U₀ differ by less than 1 part in 10¹². (b) T with \|log₁₀T\| > 10⁶ shows as `≈ 10⁻ᴺ`. (c) E or U₀ below 2.2 × 10⁻³⁰⁸ J is rejected.                                                                                  |
+| NP-13 | Each bad value gets exactly one specific message (blank, comma, not a number, negative, 0, too large, too small). Unit checks no longer fire because of an invalid value.                                                                          |
+| NP-14 | The odds read "about 1 in 135" below 10⁴.                                                                                                                                                                                                          |
+| NP-15 | Both pages have an inline SVG ψ favicon; no request 404s.                                                                                                                                                                                          |
+
+**How the fixes were checked:**
+
+- `npx vitest run`: 96 tests pass, including 22 new ones in `js/numerical-mode.test.js`. Run against the previous code, all 16 new behaviour tests fail.
+- The §1 reference comparison was re-run on all 6,341 cases. Accuracy is unchanged. The 536 cases with \|log₁₀T\| > 10⁶ show `≈ 10⁻ᴺ` with the correct N. The only remaining display difference is the 1 m proton case from NP-05, which now carries the warning and T̄.
+- A headless Chrome run covered all 25 page checks: stale clearing, Enter, presets, typed bad values, Reset, unit notes, labels, ARIA, the footer, 375 px layouts of both pages, the favicon and the console. All 25 passed.
+- ESLint and Prettier are clean on the changed files.
+
+**Not covered:** the simulator page's own phone layout (its left menu and stats column are cramped at 375 px) was outside this audit. Only the shared header and footer changed there, and both are better than before.
